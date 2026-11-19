@@ -27,7 +27,7 @@ func TestDefaultOptionsFromOptions(t *testing.T) {
 		want := nodeCapacityOptions{
 			PodActiveDeadline: 3600 * time.Second,
 			PodImageName:      "registry.suse.com/bci/bci-base",
-			PodImageTag:       "latest",
+			PodImageTag:       "15.7",
 			PodReadyTimeout:   3600 * time.Second,
 		}
 

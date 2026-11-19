@@ -19,7 +19,7 @@ func TestNewCapacityOptions(t *testing.T) {
 		NamespaceReadyTimeout:       300 * time.Second,
 		PodActiveDeadline:           3600 * time.Second,
 		PodImageName:                "registry.suse.com/bci/bci-base",
-		PodImageTag:                 "latest",
+		PodImageTag:                 "15.7",
 		PodReadyTimeout:             3600 * time.Second,
 	}
 	if diff := cmp.Diff(got, want); diff != "" {

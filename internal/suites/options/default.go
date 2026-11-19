@@ -81,7 +81,7 @@ func DefaultNodeCapacityOptions() suites.Options {
 	return suites.Options{
 		"podActiveDeadline": 3600 * time.Second,
 		"podImageName":      "registry.suse.com/bci/bci-base",
-		"podImageTag":       "latest",
+		"podImageTag":       "15.7",
 		"podReadyTimeout":   3600 * time.Second,
 	}
 }
