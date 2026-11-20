@@ -111,10 +111,7 @@ COPY --from=golangci/golangci-lint:v2.15.0-alpine@sha256:2ba875b990f1d8501ad4ec1
 RUN --mount=type=cache,target=/go/pkg/mod \
   --mount=type=cache,target=/root/.cache/go-build \
   --mount=type=cache,target=/root/.cache/golangci-lint \
-  golangci-lint run --timeout=10m && \
-  go vet ./... && \
-  go fmt ./...
-
+  golangci-lint run --timeout=10m
 
 # --------------------
 # hvperf target - dist

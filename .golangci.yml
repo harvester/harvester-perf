@@ -1,0 +1,7 @@
+version: "2"
+
+# Linters stay on golangci-lint's "standard" default set (includes govet).
+# `golangci-lint run` reports unformatted files; `golangci-lint fmt` fixes them.
+formatters:
+  enable:
+    - gofmt
