@@ -69,24 +69,28 @@ func (s *KBenchSuite) RunE(
 	namespace string,
 	opts suites.Options,
 ) suites.SuiteResult {
+	log := klog.FromContext(ctx)
 	o, err := NewKBenchOptions(opts)
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(err)
 	}
+	log.V(3).Info("test suite options", "options", o)
 
 	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).
 			WithError(fmt.Errorf("namespace %s not ready: %w", namespace, err))
 	}
-	klog.V(3).InfoS("namespace is ready\n", "name", namespace)
+	log.V(1).Info("test namespace ready", "namespace", namespace)
 
 	var caseResults []*suites.CaseResult
 	caseName := "kbench pod pvc"
-	klog.V(3).InfoS("running kbench pod with pvc\n", "suite", s.Name(), "case", caseName)
-	s.CaseStart(s.Name(), caseName)
+	log = klog.FromContext(ctx).WithValues("caseName", caseName)
+	ctx = klog.NewContext(ctx, log)
+
+	s.CaseStart(ctx, s.Name(), caseName)
 	caseResult := s.kbenchPodPVC(ctx, caseName, runID, namespace, o)
 	caseResults = append(caseResults, caseResult)
-	s.CaseDone(s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+	s.CaseDone(ctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 
 	var (
 		nodeName, pvcName string
@@ -113,20 +117,21 @@ func (s *KBenchSuite) RunE(
 	}
 	if nodeName != "" && pvcName != "" {
 		caseName = "longhorn monitoring"
-		klog.V(3).InfoS("running monitoring pod on node\n", "suite", s.Name(), "case", caseName, "node", nodeName)
-		s.CaseStart(s.Name(), caseName)
+		log = klog.FromContext(ctx).WithValues("caseName", caseName)
+		ctx = klog.NewContext(ctx, log)
+
+		s.CaseStart(ctx, s.Name(), caseName)
 		caseResult = s.monitoring(ctx, caseName, namespace, pvcName, kbenchJobDuration, o)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(ctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
 	suiteParams, err := suites.ToSuiteParams(o)
 	if err != nil {
 		// just log the params conversion error, don't fail the suite. the only effect
 		// is that the suite params won't be reported in the results.
-		klog.V(3).ErrorS(err, "failed to convert suite options to suite params\n")
+		log.V(1).Error(err, "failed to convert suite options to suite params")
 	}
-
 	return suites.NewSuiteResult(s.Name(), runID).WithParams(suiteParams).WithResults(caseResults)
 }
 
@@ -137,6 +142,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 	namespace string,
 	opts *KBenchOptions,
 ) *suites.CaseResult {
+	log := klog.FromContext(ctx)
 	start := time.Now()
 	pvc, err := k8s.CreatePVC(
 		ctx,
@@ -150,7 +156,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 	if err != nil {
 		return suites.NewCaseResultErrored(s.Name(), start, time.Now(), fmt.Errorf("failed to create pvc: %v", err))
 	}
-	klog.V(3).InfoS("pvc is created\n", "name", pvc.Name, "namespace", pvc.Namespace)
+	log.V(1).Info("test pvc created", "name", pvc.Name, "namespace", pvc.Namespace, "storageClass", opts.PVCStorageClassName, "size", opts.PVCStorageSize.String())
 
 	// job spec from https://github.com/longhorn/kbench/blob/main/deploy/fio.yaml
 	overrides := func(job *batchv1.Job) error {
@@ -177,7 +183,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 	if err != nil {
 		return suites.NewCaseResultErrored(s.Name(), start, time.Now(), fmt.Errorf("job not completed: %v", err))
 	}
-	klog.V(3).InfoS("job is completed\n", "name", job.Name, "namespace", job.Namespace, "pod", pod.Name)
+	log.V(1).Info("kbench job completed", "name", job.Name, "namespace", job.Namespace, "pod", pod.Name)
 
 	// fetch the latest bound pvc to ensure we have the correct status and volume
 	// name. this is unlikely to return an error since the job has completed.
@@ -190,6 +196,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 	if err != nil {
 		return suites.NewCaseResultErrored(s.Name(), start, time.Now(), fmt.Errorf("pvc not bound: %v", err))
 	}
+	log.V(1).Info("test pvc bound", "name", bound.Name, "namespace", bound.Namespace, "volumeName", bound.Spec.VolumeName)
 
 	// if test suite is outputting json, cat the kbench output files from the pod
 	if opts.KBenchOutputFormat == "json" {

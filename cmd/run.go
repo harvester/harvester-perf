@@ -128,7 +128,19 @@ func runSuites(
 
 		suite = suites.WithClients(suite, runCmdClients)
 		suite = suites.WithProgressReporter(suite, progress)
+
+		logger := klog.FromContext(ctx).WithValues(
+			"suiteName",
+			suite.Name(),
+			"testNamespace",
+			namespace,
+			"runID",
+			runID,
+		)
+		ctx = klog.NewContext(ctx, logger)
+
 		result := runSuite(ctx, runID, namespace, suite, i+1, suiteOptions)
+		result.LogErrsIfAny()
 		results = append(results, &result)
 	}
 	return results
@@ -154,9 +166,9 @@ func flattenOverrides(suite suites.Suite, overrides map[string]suites.Options) s
 
 func runSuite(ctx context.Context, runID, namespace string, testSuite suites.Suite, i int, opts suites.Options) suites.SuiteResult {
 	start := time.Now()
-	progress.SuiteStart(testSuite.Name(), i)
+	progress.SuiteStart(ctx, testSuite.Name(), i)
 	defer func() {
-		progress.SuiteDone(testSuite.Name(), i, time.Since(start))
+		progress.SuiteDone(ctx, testSuite.Name(), i, time.Since(start))
 	}()
 
 	return testSuite.RunE(ctx, runID, namespace, opts)

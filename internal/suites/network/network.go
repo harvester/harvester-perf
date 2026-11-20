@@ -62,10 +62,12 @@ func (s *NetworkSuite) RunE(
 	namespace string,
 	opts suites.Options,
 ) suites.SuiteResult {
+	log := klog.FromContext(ctx)
 	o, err := NewNetworkOptions(opts)
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(err)
 	}
+	log.V(1).Info("test suite options", "options", o)
 
 	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
 		return suites.SuiteResult{
@@ -74,7 +76,7 @@ func (s *NetworkSuite) RunE(
 			Err:   fmt.Sprintf("namespace %s not ready: %v", namespace, err.Error()),
 		}
 	}
-	klog.V(3).InfoS("namespace is ready\n", "name", namespace)
+	log.V(1).Info("test namespace ready", "namespace", namespace)
 
 	testSuites := []struct {
 		name    string
@@ -120,18 +122,21 @@ func (s *NetworkSuite) RunE(
 
 	caseResults := []*suites.CaseResult{}
 	for _, testCase := range testSuites {
+		log = klog.FromContext(ctx).WithValues("caseName", testCase.name, "profile", testCase.profile)
+		ctx = klog.NewContext(ctx, log)
+
 		tcName := fmt.Sprintf("%s %s", testCase.name, testCase.profile)
-		s.CaseStart(s.Name(), tcName)
+		s.CaseStart(ctx, s.Name(), tcName)
 		caseResult := testCase.fn(ctx, tcName, runID, namespace, testCase.profile, o)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(s.Name(), tcName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(ctx, s.Name(), tcName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
 	suiteParams, err := suites.ToSuiteParams(o)
 	if err != nil {
 		// just log the params conversion error, don't fail the suite. the only effect
 		// is that the suite params won't be reported in the results.
-		klog.V(3).ErrorS(err, "failed to convert suite options to suite params\n")
+		log.V(1).Error(err, "failed to convert suite options to suite params")
 	}
 
 	return suites.NewSuiteResult(s.Name(), runID).WithParams(suiteParams).WithResults(caseResults)

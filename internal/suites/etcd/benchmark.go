@@ -58,10 +58,12 @@ func (s *BenchmarkSuite) RunE(
 	namespace string,
 	opts suites.Options,
 ) suites.SuiteResult {
+	log := klog.FromContext(ctx)
 	o, err := NewBenchmarkOptions(opts)
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to create benchmark options: %w", err))
 	}
+	log.V(1).Info("test suite options", "options", o)
 
 	etcd, etcdReady, err := k8s.EnsureEtcdReady(ctx, s.Clients, o.EtcdNamespace, o.EtcdReadyTimeout)
 	if err != nil {
@@ -70,12 +72,12 @@ func (s *BenchmarkSuite) RunE(
 	if !etcdReady {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("etcd is not ready after %v", o.EtcdReadyTimeout))
 	}
-	klog.V(3).InfoS("etcd pods are ready", "namespace", o.EtcdNamespace, "count", len(etcd.Items))
+	log.V(1).Info("etcd ready", "namespace", o.EtcdNamespace, "etcdCount", len(etcd.Items))
 
 	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to ensure namespace is ready: %w", err))
 	}
-	klog.V(3).Infof("namespace:'%s' is now ready\n", namespace)
+	log.V(1).Info("test namespace ready", "namespace", namespace)
 
 	// ensure the job is created and ready
 	overrides := func(job *batchv1.Job) error {
@@ -86,7 +88,7 @@ func (s *BenchmarkSuite) RunE(
 		job.Spec.Template.Spec.Containers[0].Env = append(job.Spec.Template.Spec.Containers[0].Env, envVar)
 		return nil
 	}
-	_, pod, err := k8s.EnsureJobReady(ctx, s.Clients,
+	job, pod, err := k8s.EnsureJobReady(ctx, s.Clients,
 		s.Name(),
 		runID,
 		namespace,
@@ -100,13 +102,11 @@ func (s *BenchmarkSuite) RunE(
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to ensure etcd benchmark job is ready: %w", err))
 	}
-	klog.V(3).Infof("pod:'%s' is now ready, phase:'%s'\n", pod.GetName(), pod.Status.Phase)
+	log.V(1).Info("job ready", "job", job.GetName(), "pod", pod.GetName(), "phase", pod.Status.Phase)
 
 	// copy the etcdctl and benchmark binaries to the job pod. the job pod has a
 	// host mount to /var/lib/rancher, where the etcd tls certs are stored.
-	klog.V(3).Infof("copying '%s' to pod '%s'\n",
-		fmt.Sprintf("%s,%s", o.EtcdctlLocalPath, o.EtcdBenchmarkLocalPath),
-		pod.GetName())
+	log.V(1).Info("remote copy started", "etcdctlPath", o.EtcdctlLocalPath, "benchmarkPath", o.EtcdBenchmarkLocalPath, "pod", pod.GetName())
 	if err := k8s.CopyToJobPod(
 		ctx,
 		s.Clients,
@@ -153,25 +153,29 @@ func (s *BenchmarkSuite) RunE(
 	}
 
 	for _, c := range cases {
-		klog.V(3).Infof("running %s in pod '%s'\n", c.caseName, pod.GetName())
-		s.CaseStart(s.Name(), c.caseName)
+		log = klog.FromContext(ctx).WithValues("caseName", c.caseName)
+		ctx = klog.NewContext(ctx, log)
+
+		s.CaseStart(ctx, s.Name(), c.caseName)
 		caseResult := c.caseFn(ctx, c.caseName, pod, c.optsOverride(), s.args(c.optsOverride())...)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(ctx, s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
-	klog.V(3).Infof("running etcd monitoring (promql) in pod '%s'\n", pod.GetName())
 	caseName := "etcd monitoring (promql)"
-	s.CaseStart(s.Name(), caseName)
+	log = klog.FromContext(ctx).WithValues("caseName", caseName)
+	ctx = klog.NewContext(ctx, log)
+
+	s.CaseStart(ctx, s.Name(), caseName)
 	caseResult := s.monitoring(ctx, caseName, runID, pod, len(etcd.Items), o)
 	caseResults = append(caseResults, caseResult)
-	s.CaseDone(s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+	s.CaseDone(ctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 
 	suiteParams, err := suites.ToSuiteParams(o)
 	if err != nil {
 		// just log the params conversion error, don't fail the suite. the only effect
 		// is that the suite params won't be reported in the results.
-		klog.V(3).ErrorS(err, "failed to convert suite options to suite params\n")
+		log.V(1).Error(err, "failed to convert suite options to suite params")
 	}
 
 	return suites.NewSuiteResult(s.Name(), runID).WithParams(suiteParams).WithResults(caseResults)
@@ -244,7 +248,7 @@ func (s *BenchmarkSuite) execCheckPerf(
 		// 'check perf' returns very verbose stderr output. instead of cramming it into
 		// the result, we save it to a temp file.
 		if out.Stderr != "" {
-			writeToTemp(out.Stderr, name)
+			writeToTemp(ctx, out.Stderr, name)
 		}
 	}
 
@@ -315,7 +319,7 @@ func (s *BenchmarkSuite) execBenchmark(
 		// the benchmark tool usually returns very verbose stderr output. instead of
 		// cramming it into the result, we save it to a temp file.
 		if outExec.Stderr != "" {
-			writeToTemp(outExec.Stderr, name)
+			writeToTemp(ctx, outExec.Stderr, name)
 		}
 
 		// if benchmark completed with no errors and the output format is set to
@@ -389,7 +393,6 @@ func (s *BenchmarkSuite) monitoring(
 		err = fmt.Errorf("failed to ensure pod monitor: %w", err)
 		return suites.NewCaseResultSkipped(name, start, time.Now(), err)
 	}
-	klog.V(3).InfoS("pod monitor is ready", "name", podMonOpts.Name, "namespace", podMonOpts.Namespace)
 
 	metricResults := s.execPromQL(ctx, opts)
 	return suites.NewCaseResult(name, start, time.Now(), nil, metricResults, pod)
@@ -443,9 +446,11 @@ func (s *BenchmarkSuite) execPromQL(
 // writeToTemp writes the given content to a temporary file and logs the path.
 // all errors are logged but not returned, since this is a best-effort operation
 // and should not fail the benchmark suite.
-func writeToTemp(content string, caseName string) {
+func writeToTemp(ctx context.Context, content string, caseName string) {
+	log := klog.FromContext(ctx)
 	timestamp := time.Now().Format("20060102-150405")
-	tmpFile, err := os.CreateTemp("", fmt.Sprintf("%s-%s-stderr-*.log", caseName, timestamp))
+	prefix := strings.ReplaceAll(caseName, " ", "-")
+	tmpFile, err := os.CreateTemp("", fmt.Sprintf("%s-%s-stderr-*.log", prefix, timestamp))
 	defer func() {
 		if tmpFile != nil {
 			//nolint:errcheck
@@ -453,21 +458,21 @@ func writeToTemp(content string, caseName string) {
 		}
 	}()
 	if err != nil {
-		klog.V(3).ErrorS(err, "failed to create temp file for benchmark stderr output", "case", caseName)
+		log.V(1).Error(err, "failed to create temp file for benchmark stderr output")
 		return
 	}
 
 	if _, err := tmpFile.WriteString(content); err != nil {
-		klog.V(3).ErrorS(err, "failed to write benchmark stderr output to temp file", "case", caseName)
+		log.V(1).Error(err, "failed to write benchmark stderr output to temp file")
 		return
 	}
 
 	absPath, err := filepath.Abs(tmpFile.Name())
 	if err != nil {
-		klog.V(3).ErrorS(err, "failed to get absolute path of temp file for benchmark stderr output", "case", caseName)
+		log.V(1).Error(err, "failed to get absolute path of temp file for benchmark stderr output")
 		return
 	}
-	klog.V(3).InfoS("saved benchmark stderr output to temp file", "case", caseName, "path", absPath)
+	log.V(1).Info("saved benchmark stderr output to temp file", "path", absPath)
 }
 
 func (s *BenchmarkSuite) OptionsSchema() suites.Options {

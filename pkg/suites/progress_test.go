@@ -2,6 +2,7 @@ package suites
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ func TestProgressReporterSuiteStart(t *testing.T) {
 	var buf bytes.Buffer
 	p := NewProgressReporter(&buf, "run-123", 3)
 
-	p.SuiteStart("etcd-benchmark", 1)
+	p.SuiteStart(context.Background(), "etcd-benchmark", 1)
 
 	got := strings.TrimSpace(buf.String())
 	want := "[1/3] etcd-benchmark: running... (id=run-123)"
@@ -24,7 +25,7 @@ func TestProgressReporterSuiteDone(t *testing.T) {
 	var buf bytes.Buffer
 	p := NewProgressReporter(&buf, "run-123", 3)
 
-	p.SuiteDone("etcd-benchmark", 1, 2500*time.Millisecond)
+	p.SuiteDone(context.Background(), "etcd-benchmark", 1, 2500*time.Millisecond)
 
 	got := strings.TrimSpace(buf.String())
 	want := "[1/3] etcd-benchmark: finished (2.5s)"
@@ -37,7 +38,7 @@ func TestProgressReporterCaseStart(t *testing.T) {
 	var buf bytes.Buffer
 	p := NewProgressReporter(&buf, "run-123", 3)
 
-	p.CaseStart("etcd-benchmark", "etcd healthcheck")
+	p.CaseStart(context.Background(), "etcd-benchmark", "etcd healthcheck")
 
 	got := buf.String()
 	for _, want := range []string{"etcd-benchmark", "etcd healthcheck", "running..."} {
@@ -79,7 +80,7 @@ func TestProgressReporterCaseDone(t *testing.T) {
 			var buf bytes.Buffer
 			p := NewProgressReporter(&buf, "run-123", 3)
 
-			p.CaseDone("etcd-benchmark", "etcd healthcheck", tc.state, 150*time.Millisecond)
+			p.CaseDone(context.Background(), "etcd-benchmark", "etcd healthcheck", tc.state, 150*time.Millisecond)
 
 			got := buf.String()
 			for _, want := range []string{"etcd-benchmark", "etcd healthcheck", tc.wantMark, "150ms"} {

@@ -2,6 +2,7 @@ package suites
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -93,6 +94,24 @@ func (s *SuiteResult) String() string {
 	passed, errored, skipped, total := s.summary()
 	fmt.Fprintf(&stringBuilder, "\n=== SUMMARY: %d errored, %d passed, %d skipped (%d total)\n", errored, passed, skipped, total)
 	return stringBuilder.String()
+}
+
+func (s *SuiteResult) LogErrsIfAny() {
+	log := klog.LoggerWithValues(
+		klog.Background(),
+		"suiteName",
+		s.Name,
+		"runID",
+		s.RunID,
+	)
+	if s.Err != "" {
+		log.V(1).Error(fmt.Errorf("%s", s.Err), "test suite failed")
+	}
+
+	ctx := klog.NewContext(context.Background(), log)
+	for _, r := range s.Results {
+		r.LogErrs(ctx)
+	}
 }
 
 func (s *SuiteResult) summary() (passed int, errored int, skipped int, total int) {
@@ -324,6 +343,50 @@ func (c *CaseResult) WithError(err error) *CaseResult {
 		c.FinalizeState()
 	}
 	return c
+}
+
+func (c *CaseResult) LogErrs(ctx context.Context) {
+	log := klog.FromContext(ctx).WithValues("caseName", c.CaseName)
+
+	if c.Err != "" {
+		err := fmt.Errorf("%s", c.Err)
+		log.V(1).Error(err, "")
+	}
+
+	for _, r := range c.CapacityResults {
+		if r.Err != "" {
+			err := fmt.Errorf("%s", r.Err)
+			log.V(1).Error(err, "")
+		}
+	}
+
+	for _, r := range c.CmdResults {
+		if r.Err != "" {
+			err := fmt.Errorf("%s", r.Err)
+			log.V(1).Error(err, "")
+		}
+	}
+
+	for _, r := range c.MetricResults {
+		if r.Err != "" {
+			err := fmt.Errorf("%s", r.Err)
+			log.V(1).Error(err, "")
+		}
+	}
+
+	for _, r := range c.K8sResourceResults {
+		if r.Err != "" {
+			err := fmt.Errorf("%s", r.Err)
+			log.V(1).Error(err, "")
+		}
+	}
+
+	for _, r := range c.PodLogResults {
+		if r.Err != "" {
+			err := fmt.Errorf("%s", r.Err)
+			log.V(1).Error(err, "")
+		}
+	}
 }
 
 // String returns a human-readable string representation of the CaseResult,

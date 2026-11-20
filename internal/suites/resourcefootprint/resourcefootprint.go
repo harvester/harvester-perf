@@ -9,6 +9,7 @@ import (
 	"github.com/harvester/hvperf/pkg/k8s"
 	pkgprom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/suites"
+	"k8s.io/klog/v2"
 )
 
 const (
@@ -73,6 +74,9 @@ func (s *ResourceFootprintSuite) measure(ctx context.Context, queries ...string)
 	metrics := make([]*suites.MetricResult, 0, len(queries))
 	start := time.Now()
 	for _, query := range queries {
+		log := klog.FromContext(ctx).WithValues("query", query)
+		log.V(1).Info("promql query sent")
+
 		samples, warnings, err := pkgprom.RunInstant(ctx, s.PromClient, query)
 		metric := &suites.MetricResult{
 			Query:    query,
@@ -83,6 +87,7 @@ func (s *ResourceFootprintSuite) measure(ctx context.Context, queries ...string)
 			metric.Err = err.Error()
 		}
 		metrics = append(metrics, metric)
+		log.V(1).Info("promql query completed", "samples", len(samples), "warnings", warnings, "error", err)
 	}
 
 	return suites.NewCaseResult("", start, time.Now(), nil, metrics)
@@ -105,6 +110,7 @@ func (s *ResourceFootprintSuite) measureNodeAllocatable(ctx context.Context) *su
 }
 
 func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string, opts suites.Options) suites.SuiteResult {
+	log := klog.FromContext(ctx)
 	cases := []struct {
 		name    string
 		measure func() *suites.CaseResult
@@ -132,6 +138,8 @@ func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string, opts
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to parse options: %w", err))
 	}
+	log.V(1).Info("test suite options", "options", monitoringOpts)
+
 	enabled, err := k8s.MonitoringEnabled(ctx, s.Clients, monitoringOpts.MonitoringNamespace, monitoringOpts.MonitoringAddonName)
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to check if monitoring is enabled: %w", err))
@@ -139,14 +147,17 @@ func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string, opts
 	if !enabled {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("monitoring add-on %s not enabled in namespace %s", monitoringOpts.MonitoringAddonName, monitoringOpts.MonitoringNamespace))
 	}
+	log.V(1).Info("monitoring add-on is enabled", "addonName", monitoringOpts.MonitoringAddonName, "namespace", monitoringOpts.MonitoringNamespace)
 
 	results := make([]*suites.CaseResult, 0, len(cases))
 	for _, c := range cases {
-		s.CaseStart(s.Name(), c.name)
+		ctx = klog.NewContext(ctx, log.WithValues("caseName", c.name))
+
+		s.CaseStart(ctx, s.Name(), c.name)
 		caseResult := c.measure()
 		caseResult.CaseName = c.name
 		results = append(results, caseResult)
-		s.CaseDone(s.Name(), c.name, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(ctx, s.Name(), c.name, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
 	return suites.NewSuiteResult(s.Name(), runID).WithResults(results)

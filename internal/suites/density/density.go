@@ -82,6 +82,7 @@ func (s *DensitySuite) OptionsSchema() suites.Options {
 }
 
 func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string, opts suites.Options) (result suites.SuiteResult) {
+	log := klog.FromContext(ctx)
 	result = suites.NewSuiteResult(s.Name(), runID)
 	o, err := NewOptions(opts)
 	if err != nil {
@@ -90,13 +91,16 @@ func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string, opts s
 	if err := o.Validate(); err != nil {
 		return result.WithError(err)
 	}
+	log.V(3).Info("test suite options", "options", o)
+
 	if params, err := suites.ToSuiteParams(o); err == nil {
 		result = result.WithParams(params)
 	}
+
 	if _, err := pkgk8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
 		return result.WithError(fmt.Errorf("namespace %s not ready: %w", namespace, err))
 	}
-	klog.V(3).InfoS("namespace is ready", "name", namespace, "suite", s.Name())
+	log.V(1).Info("test namespace ready", "namespace", namespace)
 
 	defer s.cleanupRunResult(namespace, runID, &result)
 	if err := s.warmup(ctx, o.VMI, namespace, runID, o.BatchWaitTimeout); err != nil {

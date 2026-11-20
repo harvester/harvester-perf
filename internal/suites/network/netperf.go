@@ -27,8 +27,10 @@ func (s *NetworkSuite) netperf(
 		cmdResults    []*suites.CmdResult
 		metricResults []*suites.MetricResult
 		objs          []runtime.Object
+
+		log   = klog.FromContext(ctx)
+		start = time.Now()
 	)
-	start := time.Now()
 	serverCmdResults, serverJob, serverPod, err := s.netperfServer(
 		ctx,
 		runID,
@@ -57,6 +59,7 @@ func (s *NetworkSuite) netperf(
 		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
 			WithError(err)
 	}
+	log.V(1).Info("netperf server ready", "job", serverJob.GetName(), "pod", serverPod.GetName(), "podIP", serverIP)
 
 	clientCmdResults, clientJob, clientPod, err := s.netperfClient(
 		ctx,
@@ -70,6 +73,8 @@ func (s *NetworkSuite) netperf(
 		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
 			WithError(fmt.Errorf("failed to setup netperf client job: %w", err))
 	}
+	log.V(1).Info("netperf client completed", "job", clientJob.GetName(), "pod", clientPod.GetName())
+
 	cmdResults = append(cmdResults, clientCmdResults...)
 	objs = append(objs, clientJob, clientPod)
 	return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, metricResults, objs...)
@@ -130,6 +135,7 @@ func (s *NetworkSuite) netperfClient(
 	ctxWithTimeout, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 	defer cancel()
 
+	log := klog.FromContext(ctx).WithValues("pod", pod.GetName(), "node", pod.Spec.NodeName, "serverIP", serverIP)
 	cmd := []string{
 		"netperf",
 		"-s", strconv.Itoa(o.NetPerfTestStartWaitSeconds),
@@ -140,7 +146,11 @@ func (s *NetworkSuite) netperfClient(
 	}
 	cmd = append(cmd, o.NetPerfOutputFormat)
 	cmd = append(cmd, NetPerfProfileParams[profile]...)
+
+	log.V(1).Info("client remote exec starting", "cmd", cmd)
 	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.DefaultPrimaryContainerName, cmd)
+	log.V(1).Info("client remote exec completed", "cmd", cmd, "stdout", out.Stdout, "stderr", out.Stderr, "err", err)
+
 	cmdResult := suites.NewCmdResult(
 		cmd,
 		pod.Spec.NodeName,

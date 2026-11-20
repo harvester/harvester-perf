@@ -25,8 +25,10 @@ func (s *NetworkSuite) iperf3(
 	var (
 		cmdResults []*suites.CmdResult
 		objs       []runtime.Object
+
+		log   = klog.FromContext(ctx)
+		start = time.Now()
 	)
-	start := time.Now()
 	serverCmdResults, serverJob, serverPod, err := s.iperf3Server(
 		ctx,
 		runID,
@@ -55,6 +57,7 @@ func (s *NetworkSuite) iperf3(
 		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
 			WithError(err)
 	}
+	log.V(1).Info("iperf3 server ready", "job", serverJob.GetName(), "pod", serverPod.GetName(), "podIP", serverIP)
 
 	clientCmdResults, clientJob, clientPod, err := s.iperf3Client(
 		ctx,
@@ -68,6 +71,8 @@ func (s *NetworkSuite) iperf3(
 		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
 			WithError(fmt.Errorf("failed to setup iperf client job: %w", err))
 	}
+	log.V(1).Info("iperf3 client completed", "job", clientJob.GetName(), "pod", clientPod.GetName())
+
 	cmdResults = append(cmdResults, clientCmdResults...)
 	objs = append(objs, clientJob, clientPod)
 	return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...)
@@ -122,6 +127,7 @@ func (s *NetworkSuite) iperf3Client(
 	ctxWithTimeout, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	log := klog.FromContext(ctx).WithValues("pod", pod.GetName(), "node", pod.Spec.NodeName, "serverIP", serverIP)
 	cmd := []string{
 		"iperf3",
 		string(o.IPerfIPFamily),
@@ -137,7 +143,11 @@ func (s *NetworkSuite) iperf3Client(
 	if profile == ProfileUDPStream {
 		cmd = append(cmd, "-u", "-b", "0")
 	}
+
+	log.V(1).Info("client remote exec starting", "cmd", cmd)
 	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.DefaultPrimaryContainerName, cmd)
+	log.V(1).Info("client remote exec completed", "cmd", cmd, "stdout", out.Stdout, "stderr", out.Stderr, "err", err)
+
 	cmdResult := suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, out.Stderr, err)
 	return []*suites.CmdResult{cmdResult}, job, pod, nil
 }

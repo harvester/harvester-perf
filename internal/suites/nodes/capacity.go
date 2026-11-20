@@ -49,6 +49,7 @@ func (s *NodeCapacitySuite) IsExclusive() bool {
 }
 
 func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, opts suites.Options) suites.SuiteResult {
+	log := klog.FromContext(ctx)
 	cases := []struct {
 		caseName string
 		caseFunc func(context.Context, string) *suites.CaseResult
@@ -66,6 +67,7 @@ func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, o
 				if err != nil {
 					return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), err)
 				}
+				log.V(1).Info("capacity options", "options", o)
 
 				return s.execNodeDiskInfo(
 					ctx,
@@ -80,13 +82,14 @@ func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, o
 
 	var caseResults []*suites.CaseResult
 	for _, c := range cases {
-		klog.V(3).InfoS("executing test case", "suite", s.Name(), "name", c.caseName)
-		s.CaseStart(s.Name(), c.caseName)
+		log = klog.FromContext(ctx).WithValues("caseName", c.caseName)
+		ctx = klog.NewContext(ctx, log)
+
+		s.CaseStart(ctx, s.Name(), c.caseName)
 		caseResult := c.caseFunc(ctx, c.caseName)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(ctx, s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
-
 	return suites.NewSuiteResult(s.Name(), runID).WithResults(caseResults)
 }
 
@@ -99,7 +102,9 @@ func (s *NodeCapacitySuite) execNodeOSInfo(ctx context.Context, name string) *su
 	var results []*suites.K8sResourceResult
 	start := time.Now()
 	for _, node := range nodes.Items {
-		klog.V(3).InfoS("collecting node resource info", "node", node.GetName(), "suite", s.Name(), "case", name)
+		log := klog.FromContext(ctx).WithValues("node", node.GetName())
+		log.V(1).Info("collecting node resource info")
+
 		result := &suites.K8sResourceResult{
 			Resource: "node",
 			Subject:  node.GetName(),
@@ -132,7 +137,6 @@ func (s *NodeCapacitySuite) execNodeOSInfo(ctx context.Context, name string) *su
 		result.Data["pods.running"] = strconv.Itoa(len(pods.Items))
 
 		results = append(results, result)
-
 	}
 
 	caseResult := suites.NewCaseResult(name, start, time.Now(), nil, nil)
@@ -150,7 +154,6 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, opts.NamespaceReadyTimeout); err != nil {
 		return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), fmt.Errorf("failed to ensure namespace '%s' is ready: %w", namespace, err))
 	}
-	klog.V(3).InfoS("namespace is ready", "name", namespace, "suite", s.Name(), "case", caseName)
 
 	start := time.Now()
 	ds, pods, err := k8s.EnsureDaemonSetReady(
@@ -166,7 +169,6 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 	if err != nil {
 		return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), err)
 	}
-	klog.V(3).InfoS("daemonset is ready", "name", ds.Name, "readyPodCount", ds.Status.NumberReady, "suite", s.Name(), "case", caseName)
 
 	var cmdResults []*suites.CmdResult
 	cmd := []string{"nsenter", "--target", "1", "--mount", "--", "lsblk", "-o", "NAME,KNAME,SIZE,FSTYPE,LABEL,MOUNTPOINT,TYPE,PKNAME"}
@@ -175,8 +177,9 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 	}
 	cmds := [][]string{cmd}
 	for _, pod := range pods {
+		log := klog.FromContext(ctx).WithValues("pod", pod.Name, "node", pod.Spec.NodeName)
 		for _, cmd := range cmds {
-			klog.V(5).InfoS("exec", "cmd", strings.Join(cmd, " "), "pod", pod.Name, "suite", s.Name(), "case", caseName)
+			log.V(1).Info("remote exec sent", "cmd", strings.Join(cmd, " "))
 			out, err := k8s.ExecPod(ctx, s.Clients, pod, opts.DefaultPrimaryContainerName, cmd)
 			cmdResult := suites.NewCmdResult(
 				cmd,
@@ -186,6 +189,7 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 				err,
 			)
 			cmdResults = append(cmdResults, cmdResult)
+			log.V(1).Info("remote exec completed", "stdout", out.Stdout, "stderr", out.Stderr, "err", err)
 		}
 	}
 
