@@ -49,4 +49,4 @@ tools:
 		--target=tools-dist \
 		.
 
-.PHONY: go/build go/test tools
+.PHONY: go/build go/test go/lint tools

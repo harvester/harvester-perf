@@ -56,7 +56,7 @@ Useful overrides:
 | `IMAGE_PLATFORMS` | `linux/amd64` | Target platform for `go/build`, `go/test` and `tools` |
 | `HARVESTER_VERSION` | `1.9` | Version prefix; `CLI_VERSION` becomes `<version>+<short-sha>` |
 | `BCI_GO_TAG` | `1.26` | Tag of `registry.suse.com/bci/golang` used to build and test |
-| `ETCD_VERSION` | `v3.6.14` | etcd version the `tools` target builds `etcdctl` and `benchmark` from |
+| `ETCD_VERSION` | `v3.7.3` | etcd version the `tools` target builds `etcdctl` and `benchmark` from |
 | `NETPERF_VERSION` | pinned commit | netperf commit the `tools` target builds `netperf` and `netserver` from |
 | `IPERF3_VERSION` | `3.22` | iperf3 version the `tools` target builds |
 
