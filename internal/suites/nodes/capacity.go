@@ -67,7 +67,7 @@ func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, o
 				if err != nil {
 					return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), err)
 				}
-				log.V(1).Info("capacity options", "options", o)
+				log.WithValues("caseName", caseName).V(1).Info("capacity options", "options", o)
 
 				return s.execNodeDiskInfo(
 					ctx,
@@ -82,13 +82,11 @@ func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, o
 
 	var caseResults []*suites.CaseResult
 	for _, c := range cases {
-		log = klog.FromContext(ctx).WithValues("caseName", c.caseName)
-		ctx = klog.NewContext(ctx, log)
-
-		s.CaseStart(ctx, s.Name(), c.caseName)
-		caseResult := c.caseFunc(ctx, c.caseName)
+		cctx := klog.NewContext(ctx, log.WithValues("caseName", c.caseName))
+		s.CaseStart(cctx, s.Name(), c.caseName)
+		caseResult := c.caseFunc(cctx, c.caseName)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(ctx, s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(cctx, s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 	return suites.NewSuiteResult(s.Name(), runID).WithResults(caseResults)
 }

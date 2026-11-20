@@ -91,7 +91,7 @@ func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string, opts s
 	if err := o.Validate(); err != nil {
 		return result.WithError(err)
 	}
-	log.V(3).Info("test suite options", "options", o)
+	log.V(1).Info("test suite options", "options", o)
 
 	if params, err := suites.ToSuiteParams(o); err == nil {
 		result = result.WithParams(params)

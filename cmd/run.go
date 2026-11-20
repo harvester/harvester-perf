@@ -108,14 +108,16 @@ func runSuites(
 		runID   = time.Now().Format("20060102150405")
 	)
 	progress = suites.NewProgressReporter(os.Stderr, runID, len(testSuites))
+	log := klog.FromContext(ctx).WithValues("runID", runID)
 
 	namespace, cleanup := namespaceDefaultOrProvided()
 	defer func() {
 		if err := cleanup(); err != nil {
-			klog.ErrorS(err, "failed to cleanup test namespace")
+			log.V(1).Error(err, "failed to cleanup test namespace")
 		}
 	}()
 
+	log = log.WithValues("testNamespace", namespace)
 	for i, suite := range testSuites {
 		suiteOptions := flattenOverrides(suite, suitesOptions)
 
@@ -125,22 +127,12 @@ func runSuites(
 		if outputFormat != "" {
 			suiteOptions["outputFormat"] = suites.OutputFormat(outputFormat)
 		}
-
 		suite = suites.WithClients(suite, runCmdClients)
 		suite = suites.WithProgressReporter(suite, progress)
 
-		logger := klog.FromContext(ctx).WithValues(
-			"suiteName",
-			suite.Name(),
-			"testNamespace",
-			namespace,
-			"runID",
-			runID,
-		)
-		ctx = klog.NewContext(ctx, logger)
-
-		result := runSuite(ctx, runID, namespace, suite, i+1, suiteOptions)
-		result.LogErrsIfAny()
+		sctx := klog.NewContext(ctx, log.WithValues("suiteName", suite.Name()))
+		result := runSuite(sctx, runID, namespace, suite, i+1, suiteOptions)
+		result.LogErrsIfVerbose(sctx)
 		results = append(results, &result)
 	}
 	return results

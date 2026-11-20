@@ -113,23 +113,23 @@ func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string, opts
 	log := klog.FromContext(ctx)
 	cases := []struct {
 		name    string
-		measure func() *suites.CaseResult
+		measure func(ctx context.Context) *suites.CaseResult
 	}{
 		{
 			name:    "per-namespace resource usage",
-			measure: func() *suites.CaseResult { return s.measureNamespaceUsage(ctx) },
+			measure: func(ctx context.Context) *suites.CaseResult { return s.measureNamespaceUsage(ctx) },
 		},
 		{
 			name:    "per-namespace resource requests",
-			measure: func() *suites.CaseResult { return s.measureNamespaceResourceRequests(ctx) },
+			measure: func(ctx context.Context) *suites.CaseResult { return s.measureNamespaceResourceRequests(ctx) },
 		},
 		{
 			name:    "host memory",
-			measure: func() *suites.CaseResult { return s.measureHostMemory(ctx) },
+			measure: func(ctx context.Context) *suites.CaseResult { return s.measureHostMemory(ctx) },
 		},
 		{
 			name:    "node allocatable resources",
-			measure: func() *suites.CaseResult { return s.measureNodeAllocatable(ctx) },
+			measure: func(ctx context.Context) *suites.CaseResult { return s.measureNodeAllocatable(ctx) },
 		},
 	}
 
@@ -151,13 +151,12 @@ func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string, opts
 
 	results := make([]*suites.CaseResult, 0, len(cases))
 	for _, c := range cases {
-		ctx = klog.NewContext(ctx, log.WithValues("caseName", c.name))
-
-		s.CaseStart(ctx, s.Name(), c.name)
-		caseResult := c.measure()
+		cctx := klog.NewContext(ctx, log.WithValues("caseName", c.name))
+		s.CaseStart(cctx, s.Name(), c.name)
+		caseResult := c.measure(cctx)
 		caseResult.CaseName = c.name
 		results = append(results, caseResult)
-		s.CaseDone(ctx, s.Name(), c.name, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(cctx, s.Name(), c.name, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
 	return suites.NewSuiteResult(s.Name(), runID).WithResults(results)

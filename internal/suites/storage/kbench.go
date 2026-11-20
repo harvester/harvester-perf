@@ -74,7 +74,7 @@ func (s *KBenchSuite) RunE(
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(err)
 	}
-	log.V(3).Info("test suite options", "options", o)
+	log.V(1).Info("test suite options", "options", o)
 
 	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).
@@ -84,13 +84,12 @@ func (s *KBenchSuite) RunE(
 
 	var caseResults []*suites.CaseResult
 	caseName := "kbench pod pvc"
-	log = klog.FromContext(ctx).WithValues("caseName", caseName)
-	ctx = klog.NewContext(ctx, log)
+	cctx := klog.NewContext(ctx, log.WithValues("caseName", caseName))
 
-	s.CaseStart(ctx, s.Name(), caseName)
-	caseResult := s.kbenchPodPVC(ctx, caseName, runID, namespace, o)
+	s.CaseStart(cctx, s.Name(), caseName)
+	caseResult := s.kbenchPodPVC(cctx, caseName, runID, namespace, o)
 	caseResults = append(caseResults, caseResult)
-	s.CaseDone(ctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+	s.CaseDone(cctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 
 	var (
 		nodeName, pvcName string
@@ -117,13 +116,11 @@ func (s *KBenchSuite) RunE(
 	}
 	if nodeName != "" && pvcName != "" {
 		caseName = "longhorn monitoring"
-		log = klog.FromContext(ctx).WithValues("caseName", caseName)
-		ctx = klog.NewContext(ctx, log)
-
-		s.CaseStart(ctx, s.Name(), caseName)
-		caseResult = s.monitoring(ctx, caseName, namespace, pvcName, kbenchJobDuration, o)
+		cctx := klog.NewContext(ctx, log.WithValues("caseName", caseName))
+		s.CaseStart(cctx, s.Name(), caseName)
+		caseResult = s.monitoring(cctx, caseName, namespace, pvcName, kbenchJobDuration, o)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(ctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(cctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
 	suiteParams, err := suites.ToSuiteParams(o)
@@ -196,7 +193,6 @@ func (s *KBenchSuite) kbenchPodPVC(
 	if err != nil {
 		return suites.NewCaseResultErrored(s.Name(), start, time.Now(), fmt.Errorf("pvc not bound: %v", err))
 	}
-	log.V(1).Info("test pvc bound", "name", bound.Name, "namespace", bound.Namespace, "volumeName", bound.Spec.VolumeName)
 
 	// if test suite is outputting json, cat the kbench output files from the pod
 	if opts.KBenchOutputFormat == "json" {

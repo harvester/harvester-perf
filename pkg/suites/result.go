@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"sort"
@@ -96,21 +97,18 @@ func (s *SuiteResult) String() string {
 	return stringBuilder.String()
 }
 
-func (s *SuiteResult) LogErrsIfAny() {
-	log := klog.LoggerWithValues(
-		klog.Background(),
-		"suiteName",
-		s.Name,
-		"runID",
-		s.RunID,
-	)
-	if s.Err != "" {
-		log.V(1).Error(fmt.Errorf("%s", s.Err), "test suite failed")
+func (s *SuiteResult) LogErrsIfVerbose(ctx context.Context) {
+	log := klog.FromContext(ctx).V(1)
+	if !log.Enabled() {
+		return
 	}
 
-	ctx := klog.NewContext(context.Background(), log)
+	if s.Err != "" {
+		log.Error(errors.New(s.Err), "test suite failed")
+	}
+
 	for _, r := range s.Results {
-		r.LogErrs(ctx)
+		r.LogErrsIfVerbose(ctx)
 	}
 }
 
@@ -345,46 +343,55 @@ func (c *CaseResult) WithError(err error) *CaseResult {
 	return c
 }
 
-func (c *CaseResult) LogErrs(ctx context.Context) {
-	log := klog.FromContext(ctx).WithValues("caseName", c.CaseName)
-
-	if c.Err != "" {
-		err := fmt.Errorf("%s", c.Err)
-		log.V(1).Error(err, "")
+func (c *CaseResult) LogErrsIfVerbose(ctx context.Context) {
+	log := klog.FromContext(ctx).WithValues("caseName", c.CaseName).V(1)
+	if !log.Enabled() {
+		return
 	}
 
+	if c.Err != "" {
+		err := errors.New(c.Err)
+		log.Error(err, "test case failed")
+	}
+
+	// err in capacity test result isn't a test failure; they are in-cluster
+	// conditions that caused the capacity ramps to stop, and are logged at the info
+	// level. e.g., insufficient in-cluster memory capacity, or a health gate is tripped.
 	for _, r := range c.CapacityResults {
 		if r.Err != "" {
-			err := fmt.Errorf("%s", r.Err)
-			log.V(1).Error(err, "")
+			log.Info("capacity ramp stopped", "resource", r.Resource, "max", r.Max, "reason", r.Err)
+		}
+		if r.CleanupErr != "" {
+			err := errors.New(r.CleanupErr)
+			log.Error(err, "capacity test resources cleanup failed")
 		}
 	}
 
 	for _, r := range c.CmdResults {
 		if r.Err != "" {
-			err := fmt.Errorf("%s", r.Err)
-			log.V(1).Error(err, "")
+			err := errors.New(r.Err)
+			log.Error(err, "remote command execution failed")
 		}
 	}
 
 	for _, r := range c.MetricResults {
 		if r.Err != "" {
-			err := fmt.Errorf("%s", r.Err)
-			log.V(1).Error(err, "")
+			err := errors.New(r.Err)
+			log.Error(err, "metrics collection failed")
 		}
 	}
 
 	for _, r := range c.K8sResourceResults {
 		if r.Err != "" {
-			err := fmt.Errorf("%s", r.Err)
-			log.V(1).Error(err, "")
+			err := errors.New(r.Err)
+			log.Error(err, "k8s resource query failed")
 		}
 	}
 
 	for _, r := range c.PodLogResults {
 		if r.Err != "" {
-			err := fmt.Errorf("%s", r.Err)
-			log.V(1).Error(err, "")
+			err := errors.New(r.Err)
+			log.Error(err, "pod log query failed")
 		}
 	}
 }

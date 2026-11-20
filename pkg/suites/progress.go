@@ -40,7 +40,7 @@ func (p *ProgressReporter) SuiteStart(ctx context.Context, suiteName string, i i
 
 	if !logv1.Enabled() {
 		if _, err := fmt.Fprintf(p.out, "[%d/%d] %s: running... (id=%s)\n", i, p.totalSuites, suiteName, p.runID); err != nil {
-			klog.Error(err, "failed to write suite started message")
+			klog.FromContext(ctx).Error(err, "failed to write suite started message")
 		}
 	}
 }
@@ -54,7 +54,7 @@ func (p *ProgressReporter) SuiteDone(ctx context.Context, suiteName string, i in
 
 	if !logv1.Enabled() {
 		if _, err := fmt.Fprintf(p.out, "[%d/%d] %s: finished (%s)\n", i, p.totalSuites, suiteName, elapsed); err != nil {
-			klog.Error(err, "failed to write suite finished message")
+			klog.FromContext(ctx).Error(err, "failed to write suite finished message")
 		}
 	}
 }
@@ -68,7 +68,7 @@ func (p *ProgressReporter) CaseStart(ctx context.Context, suiteName, caseName st
 
 	if !logv1.Enabled() {
 		if _, err := fmt.Fprintf(p.out, "\r\033[K[%s] %s: running...", suiteName, caseName); err != nil {
-			klog.Error(err, "failed to write case started message")
+			klog.FromContext(ctx).Error(err, "failed to write case started message")
 		}
 	}
 }
@@ -94,7 +94,7 @@ func (p *ProgressReporter) CaseDone(ctx context.Context, suiteName, caseName str
 			mark = "!"
 		}
 		if _, err := fmt.Fprintf(p.out, "\r\033[K[%s] %s: %s (%s)\n", suiteName, caseName, mark, dur.Round(time.Millisecond)); err != nil {
-			klog.Error(err, "failed to write case finished message")
+			klog.FromContext(ctx).Error(err, "failed to write case finished message")
 			return
 		}
 	}

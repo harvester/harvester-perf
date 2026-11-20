@@ -122,14 +122,12 @@ func (s *NetworkSuite) RunE(
 
 	caseResults := []*suites.CaseResult{}
 	for _, testCase := range testSuites {
-		log = klog.FromContext(ctx).WithValues("caseName", testCase.name, "profile", testCase.profile)
-		ctx = klog.NewContext(ctx, log)
-
 		tcName := fmt.Sprintf("%s %s", testCase.name, testCase.profile)
-		s.CaseStart(ctx, s.Name(), tcName)
-		caseResult := testCase.fn(ctx, tcName, runID, namespace, testCase.profile, o)
+		cctx := klog.NewContext(ctx, log.WithValues("caseName", tcName))
+		s.CaseStart(cctx, s.Name(), tcName)
+		caseResult := testCase.fn(cctx, tcName, runID, namespace, testCase.profile, o)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(ctx, s.Name(), tcName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(cctx, s.Name(), tcName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
 	suiteParams, err := suites.ToSuiteParams(o)

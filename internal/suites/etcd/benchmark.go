@@ -153,23 +153,20 @@ func (s *BenchmarkSuite) RunE(
 	}
 
 	for _, c := range cases {
-		log = klog.FromContext(ctx).WithValues("caseName", c.caseName)
-		ctx = klog.NewContext(ctx, log)
-
-		s.CaseStart(ctx, s.Name(), c.caseName)
-		caseResult := c.caseFn(ctx, c.caseName, pod, c.optsOverride(), s.args(c.optsOverride())...)
+		cctx := klog.NewContext(ctx, log.WithValues("caseName", c.caseName))
+		s.CaseStart(cctx, s.Name(), c.caseName)
+		caseResult := c.caseFn(cctx, c.caseName, pod, c.optsOverride(), s.args(c.optsOverride())...)
 		caseResults = append(caseResults, caseResult)
-		s.CaseDone(ctx, s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseDone(cctx, s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
 	caseName := "etcd monitoring (promql)"
-	log = klog.FromContext(ctx).WithValues("caseName", caseName)
-	ctx = klog.NewContext(ctx, log)
+	cctx := klog.NewContext(ctx, log.WithValues("caseName", caseName))
 
-	s.CaseStart(ctx, s.Name(), caseName)
-	caseResult := s.monitoring(ctx, caseName, runID, pod, len(etcd.Items), o)
+	s.CaseStart(cctx, s.Name(), caseName)
+	caseResult := s.monitoring(cctx, caseName, runID, pod, len(etcd.Items), o)
 	caseResults = append(caseResults, caseResult)
-	s.CaseDone(ctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+	s.CaseDone(cctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 
 	suiteParams, err := suites.ToSuiteParams(o)
 	if err != nil {
