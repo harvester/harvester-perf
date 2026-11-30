@@ -238,9 +238,9 @@ func TestCaseResultString(t *testing.T) {
 				"    Ended at:    2026-08-26T10:30:01Z\n" +
 				"    Results:\n" +
 				"Cmd: etcdctl endpoint status\n" +
-				"Out:\nok\n\n" +
+				"Out: ok\n\n" +
 				"Cmd: etcdctl endpoint health\n" +
-				"Out:\nhealthy\n",
+				"Out: healthy\n",
 		},
 		{
 			name: "stderr is rendered in the output",
@@ -282,7 +282,7 @@ func TestCaseResultString(t *testing.T) {
 				"    Ended at:    2026-08-26T10:30:01Z\n" +
 				"    Results:\n" +
 				"Cmd: benchmark put\n" +
-				"Out:\nSummary:\n" +
+				"Out: Summary:\n" +
 				"  Total:    1.234s\n" +
 				"  Slowest:    0.5s    Fastest:    0.01s\n",
 		},
@@ -367,7 +367,7 @@ func TestCaseResultString(t *testing.T) {
 				"    Ended at:    2026-08-26T10:30:01Z\n" +
 				"    Results:\n" +
 				"Cmd: etcdctl endpoint health\n" +
-				"Out:\nhealthy\n\n" +
+				"Out: healthy\n\n" +
 				"Query: up\n\n" +
 				"Name: etcd-benchmark-0\n" +
 				"Logs:\ndone\n",

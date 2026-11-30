@@ -546,8 +546,7 @@ func (c *CmdResult) String() string {
 	// the tabwriter output
 	if stdout := c.Stdout; stdout != "" {
 		if trimmed := strings.TrimSpace(string(stdout)); trimmed != "" {
-			fmt.Fprintln(&sb, "Out:")
-			fmt.Fprintf(&sb, "%s\n", strings.ReplaceAll(trimmed, "\t", "    "))
+			fmt.Fprintf(&sb, "Out: %s\n", strings.ReplaceAll(trimmed, "\t", "    "))
 		}
 	}
 	if stderr := c.Stderr; stderr != "" {
