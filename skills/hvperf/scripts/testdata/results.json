@@ -1,0 +1,51 @@
+[
+  {
+    "Name": "etcd-benchmark",
+    "Params": [{"Key": "namespace", "Value": "harvester-perf-system"}],
+    "RunID": "abc12",
+    "Verbose": false,
+    "Err": "",
+    "Results": [
+      {
+        "CmdResults": [{"Cmd": "benchmark put", "Err": "", "Node": "node-1", "Stdout": {"p99": 0.012}, "Stderr": ""}],
+        "CaseName": "put",
+        "DateTimeStart": "2026-11-30T12:00:00.123456789Z",
+        "DateTimeEnd": "2026-11-30T12:01:05.5Z",
+        "Err": "",
+        "State": "PASS"
+      },
+      {
+        "MetricResults": [{"Err": "query timed out", "Query": "etcd_disk_wal_fsync_duration_seconds", "Samples": null, "Warnings": null}],
+        "CaseName": "metrics",
+        "DateTimeStart": "2026-11-30T12:01:06Z",
+        "DateTimeEnd": "2026-11-30T12:01:07Z",
+        "Err": "",
+        "State": "ERROR"
+      },
+      {
+        "CaseName": "metrics-exposed",
+        "DateTimeStart": "0001-01-01T00:00:00Z",
+        "DateTimeEnd": "0001-01-01T00:00:00Z",
+        "Err": "etcd-expose-metrics is not enabled",
+        "State": "SKIP"
+      }
+    ]
+  },
+  {
+    "Name": "density",
+    "Params": null,
+    "RunID": "abc12",
+    "Verbose": false,
+    "Err": "image import failed | retry",
+    "Results": [
+      {
+        "CapacityResults": [{"Resource": "virtualmachines.kubevirt.io", "Max": 40, "Err": "batch 50 timed out", "CleanupErr": "vm-3 stuck"}],
+        "CaseName": "ramp",
+        "DateTimeStart": "2026-11-30T12:00:00Z",
+        "DateTimeEnd": "2026-11-30T12:10:00Z",
+        "Err": "",
+        "State": "ERROR"
+      }
+    ]
+  }
+]

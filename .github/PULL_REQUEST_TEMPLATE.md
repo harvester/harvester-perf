@@ -24,6 +24,6 @@ Use `Issue #<issue number>` or `Issue harvester/harvester#<issue number>` or `Is
 #### Checklist
 
 - [ ] `make go/lint` and `make go/test` pass
-- [ ] `DEVELOPMENT.md` / `README.md` / `METRICS.md` updated if suites, options or metrics changed
+- [ ] `DEVELOPMENT.md` / `README.md` / `skills/hvperf/references/METRICS.md` updated if suites, options, metrics or PromQL queries changed
 
 #### Additional documentation or context

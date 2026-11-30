@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `hvperf` — Go CLI that runs benchmark suites against Harvester clusters. Layout and design:
-[DEVELOPMENT.md](DEVELOPMENT.md). Metrics: [METRICS.md](METRICS.md). Go version: `go.mod`.
+[DEVELOPMENT.md](DEVELOPMENT.md). Metrics: [METRICS.md](skills/hvperf/references/METRICS.md). Go version: `go.mod`.
 
 ## Commands
 
@@ -32,14 +32,15 @@ not an error. e.g., monitoring add-on is not enabled
 2. `internal/suites/options/default.go` — add `Default<Name>Options()`, return it from `OptionsSchema()`.
 3. `<name>.go` `init()` — `pkgsuites.Register(...)`.
 4. `internal/suites/register.go` — blank-import the package.
-5. `DEVELOPMENT.md` (suite table, layout), `README.md`, `METRICS.md` — document it.
+5. `DEVELOPMENT.md` (suite table, layout), `README.md`, `skills/hvperf/references/METRICS.md` — document it.
 
 ## Maintenance matrix
 
 | Change | Also update |
 |---|---|
 | New or renamed suite option | `internal/suites/options/default.go`; `hvperf config template` output follows automatically |
-| New suite | `internal/suites/register.go`, `DEVELOPMENT.md` suite table + layout, `METRICS.md` |
+| New suite | `internal/suites/register.go`, `DEVELOPMENT.md` suite table + layout, `skills/hvperf/references/METRICS.md` |
+| New or changed PromQL query, or new metric | `skills/hvperf/references/METRICS.md` (the `hvperf` skill reads it to interpret results) |
 | `pkg/suites/result.go` result types | `pkg/suites/marshal.go`, `DEVELOPMENT.md` result-types table |
 | Tool version (`ETCD_VERSION`, `IPERF3_VERSION`, `NETPERF_VERSION`) | `Makefile`, `DEVELOPMENT.md` overrides table |
 | Go version | `go.mod`, `BCI_GO_TAG` in `Makefile`, `README.md` requirements |
@@ -74,5 +75,5 @@ fine, which is the point of having a list.
 
 ## Docs
 
-`README.md` (usage), `DEVELOPMENT.md` (design, adding a suite), `METRICS.md` (collected metrics). No changelog
+`README.md` (usage), `DEVELOPMENT.md` (design, adding a suite), `skills/hvperf/references/METRICS.md` (collected metrics; ships with the `hvperf` skill). No changelog
 yet: no tags released.

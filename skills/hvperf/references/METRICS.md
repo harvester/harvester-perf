@@ -1,7 +1,11 @@
 # Metrics
 
+> **Maintainers:** this file ships inside the `hvperf` skill, and the agent uses it
+> to interpret results. When a suite adds or changes a PromQL query, or adds a
+> metric, update the matching section here in the same change.
+
 The metrics that are used in the different test suites are listed below. The list
-provides a brief description of the metric, why it is important, and what to watch
+provides a brief description of each metric, why it is important, and what to watch
 for when analyzing the metric.
 
 ## Density
