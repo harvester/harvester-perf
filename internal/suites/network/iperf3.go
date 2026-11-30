@@ -37,7 +37,8 @@ func (s *NetworkSuite) iperf3(
 		o,
 	)
 	if err != nil {
-		return suites.NewCaseResultErrored(caseName, start, time.Now(), fmt.Errorf("failed to setup iperf server job: %w", err))
+		return suites.NewCaseResult(caseName, start, time.Now()).
+			WithError(fmt.Errorf("failed to setup iperf server job: %w", err))
 	}
 	cmdResults = append(cmdResults, serverCmdResults...)
 	objs = append(objs, serverJob, serverPod)
@@ -46,7 +47,9 @@ func (s *NetworkSuite) iperf3(
 	// return early with all the results we have so far.
 	for _, r := range serverCmdResults {
 		if r.Err != "" {
-			return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...)
+			return suites.NewCaseResult(caseName, start, time.Now()).
+				WithCmdResults(cmdResults).
+				WithRuntimeObjects(objs...)
 		}
 	}
 
@@ -54,7 +57,9 @@ func (s *NetworkSuite) iperf3(
 	// find one, return an error.
 	serverIP, err := podIPByIPFamily(serverPod, o.IPerfIPFamily)
 	if err != nil {
-		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
+		return suites.NewCaseResult(caseName, start, time.Now()).
+			WithCmdResults(cmdResults).
+			WithRuntimeObjects(objs...).
 			WithError(err)
 	}
 	log.V(1).Info("iperf3 server ready", "job", serverJob.GetName(), "pod", serverPod.GetName(), "podIP", serverIP)
@@ -68,14 +73,18 @@ func (s *NetworkSuite) iperf3(
 		o,
 	)
 	if err != nil {
-		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
+		return suites.NewCaseResult(caseName, start, time.Now()).
+			WithCmdResults(cmdResults).
+			WithRuntimeObjects(objs...).
 			WithError(fmt.Errorf("failed to setup iperf client job: %w", err))
 	}
 	log.V(1).Info("iperf3 client completed", "job", clientJob.GetName(), "pod", clientPod.GetName())
 
 	cmdResults = append(cmdResults, clientCmdResults...)
 	objs = append(objs, clientJob, clientPod)
-	return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...)
+	return suites.NewCaseResult(caseName, start, time.Now()).
+		WithCmdResults(cmdResults).
+		WithRuntimeObjects(objs...)
 }
 
 func (s *NetworkSuite) iperf3Server(

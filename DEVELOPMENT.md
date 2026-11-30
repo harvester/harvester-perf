@@ -105,11 +105,16 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
    `runID` is generated once per `hvperf run` invocation and shared by every
    suite in it — use it to name and label anything the suite creates, and echo
    it back in the `SuiteResult`. `namespace` is where those resources belong.
-   Record each check as a `CaseResult`; `Objects` is rendered as
-   `(Kind) namespace/name` in the text output, and a case that could not be run
-   for an environmental reason should set `State` to `CaseResultStateSkipped`
-   instead of erroring. `NewCaseResult`/`NewCaseResultSkipped` build a
-   `CaseResult` and finalize its `State` for you.
+   Record each check as a `CaseResult`; `Objects` is rendered as `(Kind)
+   namespace/name` in the text output, and a case that could not be run for an
+   environmental reason should set `State` to `CaseResultStateSkipped` instead
+   of erroring. Build a case with `NewCaseResult(name, start, end)` and chain
+   the `With*` builders (`WithCmdResults`, `WithMetricResults`, `WithError`,
+   `WithSkipped`, ...); each call replaces its field, and every builder except
+   `WithRuntimeObjects` re-finalizes `State` for you. `WithSkipped` wins: once a
+   case is skipped, no later error or result changes its state, because a skip
+   is the suite author's explicit decision. `WithError(nil)` does nothing, so
+   you can pass an unchecked `err` without failing the case.
 
 3. Give the suite an options struct. Settings shared across suites — the default
    namespace, job pod image and timeouts, the monitoring addon coordinates —

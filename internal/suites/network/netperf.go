@@ -39,7 +39,8 @@ func (s *NetworkSuite) netperf(
 		o,
 	)
 	if err != nil {
-		return suites.NewCaseResultErrored(caseName, start, time.Now(), fmt.Errorf("failed to setup netperf server job: %w", err))
+		return suites.NewCaseResult(caseName, start, time.Now()).
+			WithError(fmt.Errorf("failed to setup netperf server job: %w", err))
 	}
 	cmdResults = append(cmdResults, serverCmdResults...)
 	objs = append(objs, serverJob, serverPod)
@@ -48,7 +49,9 @@ func (s *NetworkSuite) netperf(
 	// return early with all the results we have so far.
 	for _, r := range serverCmdResults {
 		if r.Err != "" {
-			return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...)
+			return suites.NewCaseResult(caseName, start, time.Now()).
+				WithCmdResults(cmdResults).
+				WithRuntimeObjects(objs...)
 		}
 	}
 
@@ -56,7 +59,9 @@ func (s *NetworkSuite) netperf(
 	// find one, return an error.
 	serverIP, err := podIPByIPFamily(serverPod, o.NetPerfIPFamily)
 	if err != nil {
-		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
+		return suites.NewCaseResult(caseName, start, time.Now()).
+			WithCmdResults(cmdResults).
+			WithRuntimeObjects(objs...).
 			WithError(err)
 	}
 	log.V(1).Info("netperf server ready", "job", serverJob.GetName(), "pod", serverPod.GetName(), "podIP", serverIP)
@@ -70,14 +75,19 @@ func (s *NetworkSuite) netperf(
 		o,
 	)
 	if err != nil {
-		return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...).
+		return suites.NewCaseResult(caseName, start, time.Now()).
+			WithCmdResults(cmdResults).
+			WithRuntimeObjects(objs...).
 			WithError(fmt.Errorf("failed to setup netperf client job: %w", err))
 	}
 	log.V(1).Info("netperf client completed", "job", clientJob.GetName(), "pod", clientPod.GetName())
 
 	cmdResults = append(cmdResults, clientCmdResults...)
 	objs = append(objs, clientJob, clientPod)
-	return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, metricResults, objs...)
+	return suites.NewCaseResult(caseName, start, time.Now()).
+		WithCmdResults(cmdResults).
+		WithMetricResults(metricResults).
+		WithRuntimeObjects(objs...)
 }
 
 func (s *NetworkSuite) netperfServer(

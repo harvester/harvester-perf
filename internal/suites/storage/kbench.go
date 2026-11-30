@@ -151,7 +151,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 		opts.PVCStorageSize,
 	)
 	if err != nil {
-		return suites.NewCaseResultErrored(s.Name(), start, time.Now(), fmt.Errorf("failed to create pvc: %v", err))
+		return suites.NewCaseResult(s.Name(), start, time.Now()).WithError(fmt.Errorf("failed to create pvc: %v", err))
 	}
 	log.V(1).Info("test pvc created", "name", pvc.Name, "namespace", pvc.Namespace, "storageClass", opts.PVCStorageClassName, "size", opts.PVCStorageSize.String())
 
@@ -178,7 +178,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 		overrides,
 	)
 	if err != nil {
-		return suites.NewCaseResultErrored(s.Name(), start, time.Now(), fmt.Errorf("job not completed: %v", err))
+		return suites.NewCaseResult(s.Name(), start, time.Now()).WithError(fmt.Errorf("job not completed: %v", err))
 	}
 	log.V(1).Info("kbench job completed", "name", job.Name, "namespace", job.Namespace, "pod", pod.Name)
 
@@ -191,7 +191,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 		opts.PVCBoundTimeout,
 	)
 	if err != nil {
-		return suites.NewCaseResultErrored(s.Name(), start, time.Now(), fmt.Errorf("pvc not bound: %v", err))
+		return suites.NewCaseResult(s.Name(), start, time.Now()).WithError(fmt.Errorf("pvc not bound: %v", err))
 	}
 
 	// if test suite is outputting json, cat the kbench output files from the pod
@@ -204,7 +204,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 			cmdResults = append(cmdResults, cmdResult)
 		}
 
-		caseResult := suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, job, pod, bound)
+		caseResult := suites.NewCaseResult(caseName, start, time.Now()).WithCmdResults(cmdResults).WithRuntimeObjects(job, pod, bound)
 		return caseResult
 	}
 
@@ -230,7 +230,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 		}
 	}
 
-	caseResult := suites.NewCaseResult(caseName, start, time.Now(), nil, nil, job, pod, bound)
+	caseResult := suites.NewCaseResult(caseName, start, time.Now()).WithRuntimeObjects(job, pod, bound)
 	caseResult = caseResult.WithPodLogResults([]*suites.PodLogResult{result})
 	return caseResult
 }
@@ -247,17 +247,17 @@ func (s *KBenchSuite) monitoring(
 	ready, err := k8s.MonitoringEnabled(ctx, s.Clients, opts.MonitoringNamespace, opts.MonitoringAddonName)
 	if err != nil {
 		err = fmt.Errorf("failed to check if monitoring addon is enabled, skipping promql execution: %w", err)
-		return suites.NewCaseResultSkipped(caseName, start, time.Now(), err)
+		return suites.NewCaseResult(caseName, start, time.Now()).WithSkipped(err)
 	}
 
 	// skip if not ready
 	if !ready {
 		err = fmt.Errorf("monitoring add-on is not ready, skipping promql execution")
-		return suites.NewCaseResultSkipped(caseName, start, time.Now(), err)
+		return suites.NewCaseResult(caseName, start, time.Now()).WithSkipped(err)
 	}
 
 	results := s.execPromQL(ctx, namespace, pvcName, kbenchRunDuration, opts)
-	caseResult := suites.NewCaseResult(caseName, start, time.Now(), nil, results)
+	caseResult := suites.NewCaseResult(caseName, start, time.Now()).WithMetricResults(results)
 	return caseResult
 }
 

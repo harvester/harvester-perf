@@ -22,7 +22,8 @@ make tools      # etcd/netperf/iperf3 binaries into ./dist
 - Suites honour `ctx` cancellation and delete what they create in the cluster, labelled with `runID`.
 - A case that cannot run for an environmental reason is `CaseResultStateSkipped`,
 not an error. e.g., monitoring add-on is not enabled
-- Build results with `NewCaseResult` / `NewCaseResultSkipped`, not struct literals.
+- Build results with `NewCaseResult(name, start, end)` plus `With*` builders, not struct literals.
+  `WithSkipped` is terminal: later `With*` calls never change a SKIP state. `WithError(nil)` is a no-op.
 - Unit tests sit beside the code as `*_test.go`, standard `testing`, table-driven with `t.Run`.
 - Use `pkg/k8s` helpers before writing raw client-go; `go doc -all ./pkg/k8s` lists them.
 

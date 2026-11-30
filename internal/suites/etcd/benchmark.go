@@ -215,7 +215,9 @@ func (s *BenchmarkSuite) execHealthcheck(
 		cmdResult := suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, out.Stderr, err)
 		cmdResults = append(cmdResults, cmdResult)
 	}
-	return suites.NewCaseResult(name, start, time.Now(), cmdResults, nil, pod)
+	return suites.NewCaseResult(name, start, time.Now()).
+		WithCmdResults(cmdResults).
+		WithRuntimeObjects(pod)
 }
 
 func (s *BenchmarkSuite) execCheckPerf(
@@ -249,7 +251,9 @@ func (s *BenchmarkSuite) execCheckPerf(
 		}
 	}
 
-	return suites.NewCaseResult(name, start, time.Now(), cmdResults, nil, pod)
+	return suites.NewCaseResult(name, start, time.Now()).
+		WithCmdResults(cmdResults).
+		WithRuntimeObjects(pod)
 }
 
 func (s *BenchmarkSuite) execBenchmark(
@@ -339,7 +343,9 @@ func (s *BenchmarkSuite) execBenchmark(
 		cmdResults = append(cmdResults, cmdResult)
 	}
 
-	return suites.NewCaseResult(name, start, time.Now(), cmdResults, nil, pod)
+	return suites.NewCaseResult(name, start, time.Now()).
+		WithCmdResults(cmdResults).
+		WithRuntimeObjects(pod)
 }
 
 func (s *BenchmarkSuite) monitoring(
@@ -356,13 +362,13 @@ func (s *BenchmarkSuite) monitoring(
 	ready, err := k8s.MonitoringEnabled(ctx, s.Clients, opts.MonitoringNamespace, opts.MonitoringAddonName)
 	if err != nil {
 		err = fmt.Errorf("failed to check if monitoring addon is enabled, skipping promql execution: %w", err)
-		return suites.NewCaseResultSkipped(name, start, time.Now(), err)
+		return suites.NewCaseResult(name, start, time.Now()).WithSkipped(err)
 	}
 
 	// skip if not ready
 	if !ready {
 		err = fmt.Errorf("monitoring add-on is not ready, skipping promql execution")
-		return suites.NewCaseResultSkipped(name, start, time.Now(), err)
+		return suites.NewCaseResult(name, start, time.Now()).WithSkipped(err)
 	}
 
 	// etcd metrics are not exposed by default, so we need to ensure that the pod
@@ -388,11 +394,13 @@ func (s *BenchmarkSuite) monitoring(
 		pod,
 	); err != nil {
 		err = fmt.Errorf("failed to ensure pod monitor: %w", err)
-		return suites.NewCaseResultSkipped(name, start, time.Now(), err)
+		return suites.NewCaseResult(name, start, time.Now()).WithSkipped(err)
 	}
 
 	metricResults := s.execPromQL(ctx, opts)
-	return suites.NewCaseResult(name, start, time.Now(), nil, metricResults, pod)
+	return suites.NewCaseResult(name, start, time.Now()).
+		WithMetricResults(metricResults).
+		WithRuntimeObjects(pod)
 }
 
 func (s *BenchmarkSuite) execPromQL(

@@ -139,7 +139,7 @@ func TestProgressReporterCaseDoneLogsResultAndDuration(t *testing.T) {
 
 func TestSuiteResultLogErrsIfVerbose(t *testing.T) {
 	newSuite := func(suiteErr, caseErr error) *SuiteResult {
-		cr := NewCaseResult("case-1", testStart, testEnd, nil, nil).WithError(caseErr)
+		cr := NewCaseResult("case-1", testStart, testEnd).WithError(caseErr)
 		s := NewSuiteResult("suite-1", "run-1").WithResults([]*CaseResult{cr}).WithError(suiteErr)
 		return &s
 	}
@@ -215,8 +215,11 @@ func TestCaseResultLogErrsIfVerbose(t *testing.T) {
 		{
 			name: "no errors",
 			result: func() *CaseResult {
-				return NewCaseResult("case-1", testStart, testEnd,
-					[]*CmdResult{{Cmd: "ok"}}, []*MetricResult{{Query: "up"}}).
+				cmdResults := []*CmdResult{{Cmd: "ok"}}
+				metricResults := []*MetricResult{{Query: "up"}}
+				return NewCaseResult("case-1", testStart, testEnd).
+					WithCmdResults(cmdResults).
+					WithMetricResults(metricResults).
 					WithK8sResourceResults([]*K8sResourceResult{{Resource: "pods"}}).
 					WithPodLogResults([]*PodLogResult{{Subject: "p"}})
 			},
@@ -224,7 +227,7 @@ func TestCaseResultLogErrsIfVerbose(t *testing.T) {
 		{
 			name: "case error",
 			result: func() *CaseResult {
-				return NewCaseResult("case-1", testStart, testEnd, nil, nil).WithError(errors.New("case boom"))
+				return NewCaseResult("case-1", testStart, testEnd).WithError(errors.New("case boom"))
 			},
 			wantMsg: "test case failed",
 			wantErr: "case boom",
@@ -232,8 +235,8 @@ func TestCaseResultLogErrsIfVerbose(t *testing.T) {
 		{
 			name: "cmd result error",
 			result: func() *CaseResult {
-				return NewCaseResult("case-1", testStart, testEnd,
-					[]*CmdResult{{Cmd: "ok"}, {Cmd: "bad", Err: "cmd boom"}}, nil)
+				cmdResults := []*CmdResult{{Cmd: "ok"}, {Cmd: "bad", Err: "cmd boom"}}
+				return NewCaseResult("case-1", testStart, testEnd).WithCmdResults(cmdResults)
 			},
 			wantMsg: "remote command execution failed",
 			wantErr: "cmd boom",
@@ -241,8 +244,8 @@ func TestCaseResultLogErrsIfVerbose(t *testing.T) {
 		{
 			name: "metric result error",
 			result: func() *CaseResult {
-				return NewCaseResult("case-1", testStart, testEnd,
-					nil, []*MetricResult{{Query: "up"}, {Query: "bad", Err: "metric boom"}})
+				metricResults := []*MetricResult{{Query: "up"}, {Query: "bad", Err: "metric boom"}}
+				return NewCaseResult("case-1", testStart, testEnd).WithMetricResults(metricResults)
 			},
 			wantMsg: "metrics collection failed",
 			wantErr: "metric boom",
@@ -250,7 +253,7 @@ func TestCaseResultLogErrsIfVerbose(t *testing.T) {
 		{
 			name: "k8s resource result error",
 			result: func() *CaseResult {
-				return NewCaseResult("case-1", testStart, testEnd, nil, nil).
+				return NewCaseResult("case-1", testStart, testEnd).
 					WithK8sResourceResults([]*K8sResourceResult{{Resource: "pods"}, {Resource: "nodes", Err: "k8s boom"}})
 			},
 			wantMsg: "k8s resource query failed",
@@ -259,7 +262,7 @@ func TestCaseResultLogErrsIfVerbose(t *testing.T) {
 		{
 			name: "pod log result error",
 			result: func() *CaseResult {
-				return NewCaseResult("case-1", testStart, testEnd, nil, nil).
+				return NewCaseResult("case-1", testStart, testEnd).
 					WithPodLogResults([]*PodLogResult{{Subject: "p1"}, {Subject: "p2", Err: "podlog boom"}})
 			},
 			wantMsg: "pod log query failed",
@@ -309,8 +312,11 @@ func TestCaseResultLogErrsIfVerbose(t *testing.T) {
 
 func TestCaseResultLogErrsIfVerboseAllSources(t *testing.T) {
 	ctx, logs := newLogCtx(t, 1)
-	cr := NewCaseResult("case-1", testStart, testEnd,
-		[]*CmdResult{{Err: "cmd"}, {}}, []*MetricResult{{Err: "metric"}, {}}).
+	cmdResults := []*CmdResult{{Err: "cmd"}, {}}
+	metricResults := []*MetricResult{{Err: "metric"}, {}}
+	cr := NewCaseResult("case-1", testStart, testEnd).
+		WithCmdResults(cmdResults).
+		WithMetricResults(metricResults).
 		WithK8sResourceResults([]*K8sResourceResult{{Err: "k8s"}, {}}).
 		WithPodLogResults([]*PodLogResult{{Err: "podlog"}, {}}).
 		WithError(errors.New("case"))
@@ -340,9 +346,8 @@ func TestCaseResultLogErrsIfVerboseAllSources(t *testing.T) {
 
 func TestCaseResultLogErrsIfVerboseCapacity(t *testing.T) {
 	newCapacity := func(c *CapacityResult) *CaseResult {
-		cr := NewCaseResult("case-1", testStart, testEnd, nil, nil)
-		cr.CapacityResults = []*CapacityResult{c}
-		cr.FinalizeState()
+		cr := NewCaseResult("case-1", testStart, testEnd)
+		cr.WithCapacityResults([]*CapacityResult{c})
 		return cr
 	}
 

@@ -219,56 +219,26 @@ const (
 	CaseResultStateUnknown CaseResultState = "UNKNOWN"
 )
 
-// NewCaseResult creates a new CaseResult instance with the provided parameters.
-// Calling NewCaseResult or one of the With* methods will recompute the finalized
-// state of the CaseResult based on the errors in the CmdResults, MetricResults,
-// K8sResourceResults, and the Err field.
+// NewCaseResult creates a new CaseResult instance. Calling NewCaseResult or one
+// of the With* methods will recompute the finalized state of the CaseResult
+// based on the errors in the CmdResults, MetricResults, K8sResourceResults, etc.
+// and the Err field.
 // Caller can also explicitly call CaseResult.FinalizeState() to finalize the
 // case result state.
 func NewCaseResult(
 	name string,
 	start time.Time,
 	end time.Time,
-	cmdResults []*CmdResult,
-	metricResults []*MetricResult,
-	objs ...runtime.Object,
 ) *CaseResult {
 	cr := &CaseResult{
 		CaseName:      name,
-		CmdResults:    cmdResults,
-		MetricResults: metricResults,
 		DateTimeStart: start,
 		DateTimeEnd:   end,
-		Objects:       objs,
 		State:         CaseResultStateUnknown,
 	}
 	cr.FinalizeState()
 
 	return cr
-}
-
-// NewCaseResultErrored creates a new CaseResult instance for a test case that
-// errored with err during execution.
-func NewCaseResultErrored(name string, start, end time.Time, err error) *CaseResult {
-	return &CaseResult{
-		CaseName:      name,
-		DateTimeStart: start,
-		DateTimeEnd:   end,
-		Err:           err.Error(),
-		State:         CaseResultStateErrored,
-	}
-}
-
-// NewCaseResultSkipped creates a new CaseResult instance for a test case that
-// is skipped with an error during execution.
-func NewCaseResultSkipped(name string, start, end time.Time, err error) *CaseResult {
-	return &CaseResult{
-		CaseName:      name,
-		DateTimeStart: start,
-		DateTimeEnd:   end,
-		Err:           err.Error(),
-		State:         CaseResultStateSkipped,
-	}
 }
 
 // FinalizeState determines the final state of the CaseResult based on its
@@ -323,8 +293,26 @@ func (c *CaseResult) FinalizeState() {
 	c.State = CaseResultStatePassed
 }
 
+func (c *CaseResult) WithCapacityResults(results []*CapacityResult) *CaseResult {
+	c.CapacityResults = results
+	c.FinalizeState()
+	return c
+}
+
+func (c *CaseResult) WithCmdResults(results []*CmdResult) *CaseResult {
+	c.CmdResults = results
+	c.FinalizeState()
+	return c
+}
+
 func (c *CaseResult) WithK8sResourceResults(results []*K8sResourceResult) *CaseResult {
 	c.K8sResourceResults = results
+	c.FinalizeState()
+	return c
+}
+
+func (c *CaseResult) WithMetricResults(results []*MetricResult) *CaseResult {
+	c.MetricResults = results
 	c.FinalizeState()
 	return c
 }
@@ -335,11 +323,25 @@ func (c *CaseResult) WithPodLogResults(results []*PodLogResult) *CaseResult {
 	return c
 }
 
+func (c *CaseResult) WithRuntimeObjects(objs ...runtime.Object) *CaseResult {
+	c.Objects = objs
+	return c
+}
+
 func (c *CaseResult) WithError(err error) *CaseResult {
 	if err != nil {
 		c.Err = err.Error()
 		c.FinalizeState()
 	}
+	return c
+}
+
+func (c *CaseResult) WithSkipped(err error) *CaseResult {
+	if err != nil {
+		c.Err = err.Error()
+	}
+	c.State = CaseResultStateSkipped
+	c.FinalizeState()
 	return c
 }
 

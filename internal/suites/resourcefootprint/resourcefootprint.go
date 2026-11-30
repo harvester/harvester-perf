@@ -96,7 +96,7 @@ func (s *ResourceFootprintSuite) measure(ctx context.Context, queries ...string)
 		log.V(1).Info("promql query completed", "samples", len(samples), "warnings", warnings, "error", err)
 	}
 
-	return suites.NewCaseResult("", start, time.Now(), nil, metrics)
+	return suites.NewCaseResult("", start, time.Now()).WithMetricResults(metrics)
 }
 
 func (s *ResourceFootprintSuite) measureNamespaceUsage(ctx context.Context) *suites.CaseResult {

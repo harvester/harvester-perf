@@ -598,8 +598,10 @@ func TestCaseResultFinalizeState(t *testing.T) {
 }
 
 func TestNewCaseResult(t *testing.T) {
-	cr := NewCaseResult("etcd healthcheck", testStart, testEnd,
-		[]*CmdResult{{Cmd: "etcdctl endpoint health"}}, nil, newPod("ns", "pod-0"))
+	cmdResults := []*CmdResult{{Cmd: "etcdctl endpoint health"}}
+	cr := NewCaseResult("etcd healthcheck", testStart, testEnd).
+		WithCmdResults(cmdResults).
+		WithRuntimeObjects(newPod("ns", "pod-0"))
 
 	if cr.CaseName != "etcd healthcheck" {
 		t.Errorf("CaseName = %q, want %q", cr.CaseName, "etcd healthcheck")
@@ -611,15 +613,17 @@ func TestNewCaseResult(t *testing.T) {
 		t.Errorf("Objects = %v, want 1 object", cr.Objects)
 	}
 
-	failing := NewCaseResult("etcd healthcheck", testStart, testEnd,
-		[]*CmdResult{{Cmd: "etcdctl endpoint health", Err: "timeout"}}, nil)
+	cmdResults = []*CmdResult{
+		{Cmd: "etcdctl endpoint health", Err: "timeout"},
+	}
+	failing := NewCaseResult("etcd healthcheck", testStart, testEnd).WithCmdResults(cmdResults)
 	if failing.State != CaseResultStateErrored {
 		t.Errorf("State = %q, want %q", failing.State, CaseResultStateErrored)
 	}
 }
 
-func TestNewCaseResultErrored(t *testing.T) {
-	cr := NewCaseResultErrored("node disk info", testStart, testEnd, fmt.Errorf("daemonset not ready"))
+func TestNewCaseResultWithError(t *testing.T) {
+	cr := NewCaseResult("node disk info", testStart, testEnd).WithError(fmt.Errorf("daemonset not ready"))
 
 	if cr.State != CaseResultStateErrored {
 		t.Errorf("State = %q, want %q", cr.State, CaseResultStateErrored)
@@ -632,8 +636,8 @@ func TestNewCaseResultErrored(t *testing.T) {
 	}
 }
 
-func TestNewCaseResultSkipped(t *testing.T) {
-	cr := NewCaseResultSkipped("etcd monitoring (promql)", testStart, testEnd, fmt.Errorf("addon not ready"))
+func TestNewCaseResultWithSkipped(t *testing.T) {
+	cr := NewCaseResult("etcd monitoring (promql)", testStart, testEnd).WithSkipped(fmt.Errorf("addon not ready"))
 
 	if cr.State != CaseResultStateSkipped {
 		t.Errorf("State = %q, want %q", cr.State, CaseResultStateSkipped)

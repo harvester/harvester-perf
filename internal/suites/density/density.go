@@ -112,7 +112,7 @@ func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string, opts s
 	defer s.cleanupRunResult(namespace, runID, &result)
 	if err := s.warmup(ctx, o.VMI, namespace, runID, o.BatchWaitTimeout); err != nil {
 		caseResults := []*suites.CaseResult{
-			suites.NewCaseResultErrored("vmi-warmup", time.Now(), time.Now(), err),
+			suites.NewCaseResult("vmi-warmup", time.Now(), time.Now()).WithError(err),
 		}
 		return result.WithResults(caseResults)
 	}
@@ -168,12 +168,11 @@ func (s *DensitySuite) createVMIsUntilFailure(ctx context.Context, o Options, na
 	if capacityStop != nil {
 		capResult.Err = capacityStop.Error()
 	}
-	result := suites.NewCaseResult("vmi-create", start, time.Now(), nil, nil)
+	result := suites.NewCaseResult("vmi-create", start, time.Now())
 	if runErr != nil {
-		result.Err = runErr.Error()
+		result.WithError(runErr)
 	}
-	result.CapacityResults = []*suites.CapacityResult{capResult}
-	result.FinalizeState()
+	result.WithCapacityResults([]*suites.CapacityResult{capResult})
 	return result, capResult
 }
 
@@ -406,9 +405,11 @@ func (s *DensitySuite) collectDensityMetrics(ctx context.Context, runStart time.
 	start := time.Now()
 	metrics, err := s.measure(ctx, dynamicQueries(promWindow(time.Since(runStart)))...)
 	if err != nil {
-		return suites.NewCaseResultErrored("density metrics", start, time.Now(), err), err
+		return suites.NewCaseResult("density metrics", start, time.Now()).
+			WithError(err), err
 	}
-	return suites.NewCaseResult("density metrics", start, time.Now(), nil, metrics), nil
+	return suites.NewCaseResult("density metrics", start, time.Now()).
+		WithMetricResults(metrics), nil
 }
 
 func (s *DensitySuite) measure(ctx context.Context, queries ...string) ([]*suites.MetricResult, error) {

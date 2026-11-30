@@ -65,7 +65,7 @@ func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, o
 			caseFunc: func(ctx context.Context, caseName string) *suites.CaseResult {
 				o, err := NewCapacityOptions(opts)
 				if err != nil {
-					return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), err)
+					return suites.NewCaseResult(caseName, time.Now(), time.Now()).WithError(err)
 				}
 				log.WithValues("caseName", caseName).V(1).Info("capacity options", "options", o)
 
@@ -94,7 +94,7 @@ func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, o
 func (s *NodeCapacitySuite) execNodeOSInfo(ctx context.Context, name string) *suites.CaseResult {
 	nodes, err := s.K8sClientSet.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return suites.NewCaseResultErrored(name, time.Now(), time.Now(), fmt.Errorf("failed to list nodes: %w", err))
+		return suites.NewCaseResult(name, time.Now(), time.Now()).WithError(fmt.Errorf("failed to list nodes: %w", err))
 	}
 
 	var results []*suites.K8sResourceResult
@@ -137,7 +137,7 @@ func (s *NodeCapacitySuite) execNodeOSInfo(ctx context.Context, name string) *su
 		results = append(results, result)
 	}
 
-	caseResult := suites.NewCaseResult(name, start, time.Now(), nil, nil)
+	caseResult := suites.NewCaseResult(name, start, time.Now())
 	caseResult = caseResult.WithK8sResourceResults(results)
 	return caseResult
 }
@@ -150,7 +150,7 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 	opts *CapacityOptions,
 ) *suites.CaseResult {
 	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, runID, opts.NamespaceReadyTimeout); err != nil {
-		return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), fmt.Errorf("failed to ensure namespace '%s' is ready: %w", namespace, err))
+		return suites.NewCaseResult(caseName, time.Now(), time.Now()).WithError(fmt.Errorf("failed to ensure namespace '%s' is ready: %w", namespace, err))
 	}
 
 	start := time.Now()
@@ -165,7 +165,7 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 		opts.PodReadyTimeout,
 	)
 	if err != nil {
-		return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), err)
+		return suites.NewCaseResult(caseName, time.Now(), time.Now()).WithError(err)
 	}
 
 	var cmdResults []*suites.CmdResult
@@ -195,7 +195,9 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 	for _, pod := range pods {
 		objs = append(objs, pod)
 	}
-	return suites.NewCaseResult(caseName, start, time.Now(), cmdResults, nil, objs...)
+	return suites.NewCaseResult(caseName, start, time.Now()).
+		WithCmdResults(cmdResults).
+		WithRuntimeObjects(objs...)
 }
 
 func (s *NodeCapacitySuite) OptionsSchema() suites.Options {
