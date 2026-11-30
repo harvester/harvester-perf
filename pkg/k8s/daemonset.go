@@ -39,6 +39,7 @@ func EnsureDaemonSetReady(
 		ObjectMeta: metav1.ObjectMeta{
 			GenerateName: namePrefix,
 			Namespace:    namespace,
+			Labels:       labelSelector.MatchLabels,
 		},
 		Spec: appsv1.DaemonSetSpec{
 			Selector: defaultLabelSelector(suiteName, runID),

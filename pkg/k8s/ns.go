@@ -19,7 +19,7 @@ import (
 
 // EnsureNamespace ensures that the specified namespace exists. If the namespace
 // does not exist, it will be created.
-func EnsureNamespace(ctx context.Context, clients *suites.Clients, namespace string, readyTimeout time.Duration) (*corev1.Namespace, error) {
+func EnsureNamespace(ctx context.Context, clients *suites.Clients, namespace string, runID string, readyTimeout time.Duration) (*corev1.Namespace, error) {
 	ns, err := clients.K8sClientSet.CoreV1().Namespaces().Get(ctx, namespace, metav1.GetOptions{})
 	if err != nil {
 		if !apierrs.IsNotFound(err) {
@@ -31,6 +31,10 @@ func EnsureNamespace(ctx context.Context, clients *suites.Clients, namespace str
 	}
 
 	applyConfig := corev1apply.Namespace(namespace)
+	applyConfig.WithLabels(map[string]string{
+		LabelHarvesterAppName: LabelHarvesterAppValue,
+		LabelHarvesterRunID:   runID,
+	})
 	created, err := clients.K8sClientSet.CoreV1().Namespaces().Apply(ctx, applyConfig, metav1.ApplyOptions{
 		FieldManager: DefaultSSAFieldManager,
 	})

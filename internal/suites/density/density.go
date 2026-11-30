@@ -97,7 +97,7 @@ func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string, opts s
 		result = result.WithParams(params)
 	}
 
-	if _, err := pkgk8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
+	if _, err := pkgk8s.EnsureNamespace(ctx, s.Clients, namespace, runID, o.NamespaceReadyTimeout); err != nil {
 		return result.WithError(fmt.Errorf("namespace %s not ready: %w", namespace, err))
 	}
 	log.V(1).Info("test namespace ready", "namespace", namespace)

@@ -69,7 +69,7 @@ func (s *NetworkSuite) RunE(
 	}
 	log.V(1).Info("test suite options", "options", o)
 
-	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
+	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, runID, o.NamespaceReadyTimeout); err != nil {
 		return suites.SuiteResult{
 			Name:  s.Name(),
 			RunID: runID,

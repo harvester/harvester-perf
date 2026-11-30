@@ -149,7 +149,7 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 	namespace string,
 	opts *CapacityOptions,
 ) *suites.CaseResult {
-	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, opts.NamespaceReadyTimeout); err != nil {
+	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, runID, opts.NamespaceReadyTimeout); err != nil {
 		return suites.NewCaseResultErrored(caseName, time.Now(), time.Now(), fmt.Errorf("failed to ensure namespace '%s' is ready: %w", namespace, err))
 	}
 

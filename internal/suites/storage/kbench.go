@@ -76,7 +76,7 @@ func (s *KBenchSuite) RunE(
 	}
 	log.V(1).Info("test suite options", "options", o)
 
-	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
+	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, runID, o.NamespaceReadyTimeout); err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).
 			WithError(fmt.Errorf("namespace %s not ready: %w", namespace, err))
 	}

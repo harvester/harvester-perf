@@ -74,7 +74,7 @@ func (s *BenchmarkSuite) RunE(
 	}
 	log.V(1).Info("etcd ready", "namespace", o.EtcdNamespace, "etcdCount", len(etcd.Items))
 
-	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, o.NamespaceReadyTimeout); err != nil {
+	if _, err := k8s.EnsureNamespace(ctx, s.Clients, namespace, runID, o.NamespaceReadyTimeout); err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to ensure namespace is ready: %w", err))
 	}
 	log.V(1).Info("test namespace ready", "namespace", namespace)
