@@ -202,6 +202,12 @@ func (s *NodeCapacitySuite) OptionsSchema() suites.Options {
 	return options.DefaultNodeCapacityOptions()
 }
 
+func (s *NodeCapacitySuite) Requirements() []suites.Requirement {
+	return []suites.Requirement{
+		suites.RequirementPodExecAllowed,
+	}
+}
+
 func (s *NodeCapacitySuite) SetClients(clientSets *suites.Clients) {
 	s.Clients = clientSets
 }

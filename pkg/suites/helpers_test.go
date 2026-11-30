@@ -2,6 +2,7 @@ package suites
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	promv1 "github.com/prometheus/client_golang/api/prometheus/v1"
@@ -24,10 +25,16 @@ type fakeSuite struct {
 	description   string
 	exclusive     bool
 	optionsSchema Options
+	requirements  []Requirement
 }
 
-func newFakeSuite(name, description string, exclusive bool) *fakeSuite {
-	s := &fakeSuite{name: name, description: description, exclusive: exclusive}
+func newFakeSuite(name, description string, exclusive bool, requirements []Requirement) *fakeSuite {
+	s := &fakeSuite{
+		name:         name,
+		description:  description,
+		exclusive:    exclusive,
+		requirements: slices.Clone(requirements),
+	}
 	s.Marshal = s
 	return s
 }
@@ -38,7 +45,10 @@ func (s *fakeSuite) IsExclusive() bool   { return s.exclusive }
 func (s *fakeSuite) RunE(_ context.Context, _, _ string, _ Options) SuiteResult {
 	return SuiteResult{}
 }
-func (s *fakeSuite) OptionsSchema() Options                  { return s.optionsSchema }
+func (s *fakeSuite) OptionsSchema() Options { return s.optionsSchema }
+func (s *fakeSuite) Requirements() []Requirement {
+	return s.requirements
+}
 func (s *fakeSuite) SetClients(_ *Clients)                   {}
 func (s *fakeSuite) SetProgressReporter(_ *ProgressReporter) {}
 
@@ -65,8 +75,8 @@ type recordingSuite struct {
 	setCalls int
 }
 
-func newRecordingSuite(name string) *recordingSuite {
-	return &recordingSuite{fakeSuite: newFakeSuite(name, "fake test suite", false)}
+func newRecordingSuite(name string, requirements []Requirement) *recordingSuite {
+	return &recordingSuite{fakeSuite: newFakeSuite(name, "fake test suite", false, requirements)}
 }
 
 func (s *recordingSuite) SetClients(clients *Clients) {

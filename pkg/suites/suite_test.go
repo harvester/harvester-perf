@@ -101,7 +101,7 @@ func TestNewClients(t *testing.T) {
 }
 
 func TestWithClients(t *testing.T) {
-	s := newRecordingSuite("test-fake-with-clients")
+	s := newRecordingSuite("test-fake-with-clients", []Requirement{})
 	clients := NewClients(
 		k8sfake.NewClientset(),
 		dynfake.NewSimpleDynamicClient(emptyScheme),

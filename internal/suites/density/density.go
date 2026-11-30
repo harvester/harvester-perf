@@ -74,7 +74,14 @@ func (s *DensitySuite) Name() string                                   { return 
 func (s *DensitySuite) Description() string {
 	return "create containerdisk VMIs until the compute-density limit"
 }
-func (s *DensitySuite) IsExclusive() bool                  { return true }
+func (s *DensitySuite) IsExclusive() bool { return true }
+
+func (s *DensitySuite) Requirements() []suites.Requirement {
+	return []suites.Requirement{
+		suites.RequirementHardMonitoringAddOnEnabled,
+	}
+}
+
 func (s *DensitySuite) SetClients(clients *suites.Clients) { s.Clients = clients }
 
 func (s *DensitySuite) OptionsSchema() suites.Options {

@@ -48,6 +48,10 @@ func (s *NetworkSuite) OptionsSchema() suites.Options {
 	return options.DefaultNetworkOptions()
 }
 
+func (s *NetworkSuite) Requirements() []suites.Requirement {
+	return []suites.Requirement{suites.RequirementPodExecAllowed}
+}
+
 func (s *NetworkSuite) SetClients(clients *suites.Clients) {
 	s.Clients = clients
 }

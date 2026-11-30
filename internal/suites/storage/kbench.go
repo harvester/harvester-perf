@@ -402,6 +402,14 @@ func (s *KBenchSuite) OptionsSchema() suites.Options {
 	return options.DefaultKBenchOptions()
 }
 
+func (s *KBenchSuite) Requirements() []suites.Requirement {
+	return []suites.Requirement{
+		suites.RequirementKBenchPodMinCPU,
+		suites.RequirementSoftMonitoringAddOnEnabled,
+		suites.RequirementPodExecAllowed,
+	}
+}
+
 func (s *KBenchSuite) SetClients(clients *suites.Clients) {
 	s.Clients = clients
 }

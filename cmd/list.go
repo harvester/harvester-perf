@@ -63,7 +63,7 @@ func outList(format string) error {
 	case "table":
 		fallthrough
 	default:
-		rows := []string{"NAME\tIS EXCLUSIVE\tDESCRIPTION"}
+		rows := []string{"NAME\tIS EXCLUSIVE\tDESCRIPTION\tREQUIREMENTS"}
 		for _, s := range suites {
 			rows = append(rows, fmt.Sprintf("%s", s))
 		}

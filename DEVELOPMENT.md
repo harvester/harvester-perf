@@ -83,11 +83,24 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
    func (s *MySuite) IsExclusive() bool   { return false }
    func (s *MySuite) RunE(ctx context.Context, runID, namespace string, opts pkgsuites.Options) pkgsuites.SuiteResult
    func (s *MySuite) OptionsSchema() pkgsuites.Options { return options.DefaultMyOptions() }
+   func (s *MySuite) Requirements() []pkgsuites.Requirement {
+       return []pkgsuites.Requirement{pkgsuites.RequirementPodExecAllowed}
+   }
    func (s *MySuite) SetClients(c *pkgsuites.Clients)
    ```
 
    Embedding `SuiteMarshaler` and setting `s.Marshal = s` at construction gives
    the suite its `list` table row and its JSON/YAML form for free.
+
+   `Requirements()` lists what the suite needs from the cluster; `hvperf list`
+   shows it in the REQUIREMENTS column and as `requirements` in JSON/YAML. Reuse
+   the predefined `pkgsuites.Requirement*` values in `pkg/suites/suite.go`, or add
+   one there. Each has a `MissingPolicy`: `fail` means the suite or case errors
+   when the requirement is missing, `skip` means the affected cases are skipped.
+   The policy only *describes* what the suite does; nothing enforces it. It is
+   meant to guide AI agent in its plan-validate-execute cycle, and to help users
+   understand why a suite may not run. Real code-level enforcement implementation
+   may be added in the future. Pick the value that matches your code.
 
    `runID` is generated once per `hvperf run` invocation and shared by every
    suite in it — use it to name and label anything the suite creates, and echo
@@ -139,7 +152,8 @@ on the cluster through stress loaders such as `fio`, which may temporarily
 degrade the cluster's overall performance and stability. They are therefore not
 suitable to run alongside other suites, to avoid worsening the cluster's
 condition; `hvperf run` rejects an exclusive suite combined with any other
-suite. The flag is reported by `hvperf list`.
+suite. The flag is reported by `hvperf list`, along with each suite's
+requirements.
 
 | Suite | Exclusive | What it does |
 | --- | --- | --- |

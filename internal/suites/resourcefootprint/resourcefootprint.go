@@ -68,6 +68,12 @@ func (s *ResourceFootprintSuite) OptionsSchema() suites.Options {
 	return suites.Options{}
 }
 
+func (s *ResourceFootprintSuite) Requirements() []suites.Requirement {
+	return []suites.Requirement{
+		suites.RequirementHardMonitoringAddOnEnabled,
+	}
+}
+
 func (s *ResourceFootprintSuite) SetClients(clients *suites.Clients) { s.Clients = clients }
 
 func (s *ResourceFootprintSuite) measure(ctx context.Context, queries ...string) *suites.CaseResult {

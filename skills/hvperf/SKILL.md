@@ -20,8 +20,9 @@ the user's confirmation before `hvperf run`**.
   `~/.kube/config`. It needs RBAC to create and delete namespaces and workloads,
   and to `exec` into pods. Use the same `--kubeconfig`/`--context` for every
   `hvperf` and `kubectl` command.
-- **Tools:** `hvperf tool list` shows the benchmark binaries; `hvperf tool install`
-  installs any that are missing (`-t <file.tar.gz>` for a local or remote source).
+- **Tools:** `hvperf tool list` shows the benchmark binaries. If any are missing,
+  install them from the tarball shipped next to the binary:
+  `hvperf tool install -t ./hvperf-tools-<version>.tar.gz`. `-t` also accepts a URL.
 - **kubectl:** used for the cluster name and the health checks below. If it is
   missing, tell the user which checks you could not run.
 
@@ -29,10 +30,15 @@ the user's confirmation before `hvperf run`**.
 
 ### 1. Plan
 
-1. Run `hvperf list -o json`. Each suite has `name`, `exclusive` and `description`.
+1. Run `hvperf list -o json`. Each suite has `name`, `exclusive`, `description`
+   and `requirements`. Each requirement has a `name`, a `description` and a
+   `missingPolicy`: `fail` means the suite errors without it, `skip` means some of
+   its cases are skipped.
 2. Ask what workload the user cares about, and map it to suites.
-3. Show the plan: suites, order, which are exclusive, rough duration, and the
-   preconditions from [Gotchas](#gotchas). Wait for confirmation.
+3. Check each requirement of the chosen suites (see [Requirements](#requirements)).
+4. Show the plan: suites, order, which are exclusive, rough duration, and each
+   requirement that is not met with its effect (`fail` or `skip`). Recommend
+   dropping a suite whose `fail` requirement is not met. Wait for confirmation.
 
 Suites run with their default parameters. Only if the user wants to change one:
 `hvperf config template > hvperf.yaml`, edit it, check it with
@@ -127,13 +133,22 @@ Errors sit at different levels, and the report groups them by level:
 `SKIP` means the environment did not allow the case, such as a missing add-on. It
 is not a cluster fault. Say what the user must enable to run it.
 
+## Requirements
+
+How to check the requirements `hvperf list` reports. If a name is not listed
+here, read its `description` and ask the user how to check it.
+
+| Requirement | How to check |
+|---|---|
+| `monitoring-addon-required`, `monitoring-addon-optional` | `kubectl get addons.harvesterhci.io rancher-monitoring -n cattle-monitoring-system -o jsonpath='{.spec.enabled}'` prints `true`. |
+| `rke2-etcd-metrics-enabled` | The RKE2 server config sets `etcd-expose-metrics: true`. You cannot read it from the API; ask the user. |
+| `etcd-ready` | `kubectl get pods -n kube-system -l component=etcd` shows every pod Ready. |
+| `kbench-pod-min-4-cpus` | At least one node has 4 allocatable CPUs free: `kubectl describe nodes`, "Allocated resources". |
+| `pod-exec-allowed` | `kubectl auth can-i create pods/exec -n <namespace>` prints `yes`. |
+
 ## Gotchas
 
-- `etcd-benchmark` metrics cases need the RKE2 server option
-  `etcd-expose-metrics: true`. Without it they are skipped.
-- Metrics cases need the `rancher-monitoring` add-on. Without it they are skipped.
-- `storage-kbench` can take about 12 minutes. Its job pod needs 4 CPUs, or it
-  never starts.
+- `storage-kbench` can take about 12 minutes.
 - Exclusive suites (`density`, `etcd-benchmark`, `network-benchmark`,
   `storage-kbench`) stress the cluster. Never run them together, and never
   without confirmation.

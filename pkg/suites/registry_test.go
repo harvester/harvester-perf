@@ -9,9 +9,9 @@ import (
 )
 
 var (
-	nonExclusiveSuite0 = newFakeSuite("test-fake-ro-0", "fake test suite", false)
-	nonExclusiveSuite1 = newFakeSuite("test-fake-ro-1", "fake test suite", false)
-	exclusiveSuite     = newFakeSuite("test-fake-rw", "fake test suite", true)
+	nonExclusiveSuite0 = newFakeSuite("test-fake-ro-0", "fake test suite", false, []Requirement{})
+	nonExclusiveSuite1 = newFakeSuite("test-fake-ro-1", "fake test suite", false, []Requirement{})
+	exclusiveSuite     = newFakeSuite("test-fake-rw", "fake test suite", true, []Requirement{})
 )
 
 func TestMain(m *testing.M) {

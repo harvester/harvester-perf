@@ -18,6 +18,7 @@ type Suite interface {
 	IsExclusive() bool
 	RunE(ctx context.Context, runID, namespace string, opt Options) SuiteResult
 	OptionsSchema() Options
+	Requirements() []Requirement
 	SetClients(clients *Clients)
 	SetProgressReporter(reporter *ProgressReporter)
 }
@@ -60,3 +61,57 @@ func WithProgressReporter(suite Suite, progress *ProgressReporter) Suite {
 	suite.SetProgressReporter(progress)
 	return suite
 }
+
+// Requirement defines a requirement that must be met for a test suite to run. It
+// includes a description of the requirement and a policy for how to handle
+// missing requirements.
+type Requirement struct {
+	Name          string                   `json:"name" yaml:"name"`
+	Description   string                   `json:"description,omitempty" yaml:"description,omitempty"`
+	MissingPolicy RequirementMissingPolicy `json:"missingPolicy,omitempty" yaml:"missingPolicy,omitempty"`
+}
+
+var (
+	RequirementEtcdReady = Requirement{
+		Name:          "etcd-ready",
+		Description:   "etcd cluster must be ready",
+		MissingPolicy: RequirementMissingPolicyFail,
+	}
+
+	RequirementKBenchPodMinCPU = Requirement{
+		Name:          "kbench-pod-min-4-cpus",
+		Description:   "kbench pod must have at least 4 CPUs",
+		MissingPolicy: RequirementMissingPolicyFail,
+	}
+
+	RequirementHardMonitoringAddOnEnabled = Requirement{
+		Name:          "monitoring-addon-required",
+		Description:   "monitoring add-on must be enabled and ready",
+		MissingPolicy: RequirementMissingPolicyFail,
+	}
+
+	RequirementSoftMonitoringAddOnEnabled = Requirement{
+		Name:          "monitoring-addon-optional",
+		Description:   "monitoring add-on must be enabled and ready",
+		MissingPolicy: RequirementMissingPolicySkip,
+	}
+
+	RequirementPodExecAllowed = Requirement{
+		Name:          "pod-exec-allowed",
+		Description:   "pod exec must be allowed",
+		MissingPolicy: RequirementMissingPolicyFail,
+	}
+
+	RequirementRKE2EtcdMetricsEnabled = Requirement{
+		Name:          "rke2-etcd-metrics-enabled",
+		Description:   "rke2 etcd metrics must be enabled",
+		MissingPolicy: RequirementMissingPolicySkip,
+	}
+)
+
+type RequirementMissingPolicy string
+
+const (
+	RequirementMissingPolicyFail RequirementMissingPolicy = "fail"
+	RequirementMissingPolicySkip RequirementMissingPolicy = "skip"
+)

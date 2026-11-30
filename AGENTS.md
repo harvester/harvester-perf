@@ -29,6 +29,7 @@ not an error. e.g., monitoring add-on is not enabled
 ## Adding a suite
 
 1. `internal/suites/<name>/` — implement `pkg/suites.Suite`, embed `SuiteMarshaler`, set `s.Marshal = s`.
+   Declare `Requirements()` from the predefined `pkgsuites.Requirement*` values; the policy must match what the code does.
 2. `internal/suites/options/default.go` — add `Default<Name>Options()`, return it from `OptionsSchema()`.
 3. `<name>.go` `init()` — `pkgsuites.Register(...)`.
 4. `internal/suites/register.go` — blank-import the package.
@@ -41,6 +42,8 @@ not an error. e.g., monitoring add-on is not enabled
 | New or renamed suite option | `internal/suites/options/default.go`; `hvperf config template` output follows automatically |
 | New suite | `internal/suites/register.go`, `DEVELOPMENT.md` suite table + layout, `skills/hvperf/references/METRICS.md` |
 | New or changed PromQL query, or new metric | `skills/hvperf/references/METRICS.md` (the `hvperf` skill reads it to interpret results) |
+| What a suite needs, or how it reacts when a requirement is missing | The suite's `Requirements()` (`fail` vs `skip` policy) |
+| New or renamed `Requirement` in `pkg/suites/suite.go` | `skills/hvperf/SKILL.md` Requirements table (how the agent checks it) |
 | `pkg/suites/result.go` result types | `pkg/suites/marshal.go`, `DEVELOPMENT.md` result-types table |
 | Tool version (`ETCD_VERSION`, `IPERF3_VERSION`, `NETPERF_VERSION`) | `Makefile`, `DEVELOPMENT.md` overrides table |
 | Go version | `go.mod`, `BCI_GO_TAG` in `Makefile`, `README.md` requirements |
@@ -51,6 +54,8 @@ not an error. e.g., monitoring add-on is not enabled
   to false for pod-network cases — keep that when copying a job spec.
 - `EnsureNamespace` labels pre-existing namespaces too (e.g. `-n default`); never delete namespaces by hvperf labels.
 - `canonicalizeRunOptions` (`cmd/run.go`) checks keys only; value types fail later in `options.FromOptions`.
+- `Requirement.MissingPolicy` is not enforced; it only describes the suite. A `skip` policy on code that returns
+  `WithError` (or the reverse) misleads `hvperf list` users and the `hvperf` skill.
 - Exclusive suites cannot run with any other suite; set `IsExclusive()` for anything that stresses the cluster.
 
 ## Done means

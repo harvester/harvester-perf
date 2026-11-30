@@ -476,6 +476,15 @@ func (s *BenchmarkSuite) OptionsSchema() suites.Options {
 	return options.DefaultEtcdBenchmarkOptions()
 }
 
+func (s *BenchmarkSuite) Requirements() []suites.Requirement {
+	return []suites.Requirement{
+		suites.RequirementEtcdReady,
+		suites.RequirementSoftMonitoringAddOnEnabled,
+		suites.RequirementPodExecAllowed,
+		suites.RequirementRKE2EtcdMetricsEnabled,
+	}
+}
+
 func (s *BenchmarkSuite) SetClients(clients *suites.Clients) {
 	s.Clients = clients
 }
