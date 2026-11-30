@@ -1,5 +1,7 @@
 # harvester-perf
 
+[![build](https://github.com/harvester/harvester-perf/actions/workflows/build.yml/badge.svg)](https://github.com/harvester/harvester-perf/actions/workflows/build.yml)
+
 This repository contains a collection of tools, pipelines and documentation for
 assessing Harvester performance and benchmark results.
 

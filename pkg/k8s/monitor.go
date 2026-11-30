@@ -50,11 +50,9 @@ func MonitoringEnabled(ctx context.Context, c *suites.Clients, namespace, name s
 	return enabled, nil
 }
 
-// EnsurePodMonitor ensures that the specified PodMonitor exists. It returns a
-// cleanup function to delete the PodMonitor and an error if any occurred during
-// the process.
-// The function waits until Prometheus has successfully scraped metrics from all
-// etcd pods before returning.
+// EnsurePodMonitor ensures that the specified PodMonitor exists. It returns an
+// error if any occurred during the process. The function waits until Prometheus
+// has scraped opts.EtcdCount healthy targets before returning.
 func EnsurePodMonitor(
 	ctx context.Context,
 	clients *suites.Clients,

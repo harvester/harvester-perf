@@ -107,7 +107,7 @@ type ExecOutput struct {
 }
 
 // ExecPod executes the specified command in the given pod and returns the
-// combined stdout and stderr outputs of the command.
+// stdout and stderr outputs of the command.
 func ExecPod(
 	ctx context.Context,
 	c *suites.Clients,

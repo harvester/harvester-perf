@@ -143,6 +143,10 @@ func EnsureJobReady(
 	return created, jobPod, nil
 }
 
+// EnsureJobCompleted creates a Kubernetes Job with the specified parameters and
+// waits until the Job is completed. By default, the pod sleeps for the duration of
+// jobActiveDeadline. readyTimeout bounds both the wait for the pod to be ready,
+// and the wait for completion.
 func EnsureJobCompleted(
 	ctx context.Context,
 	c *suites.Clients,
@@ -214,6 +218,10 @@ func EnsureJobCompleted(
 	return latest, pod, nil
 }
 
+// EnsureJobContainerCompleted creates a Kubernetes Job with the specified parameters and
+// waits until the specified container in the Job's pod is completed. By default,
+// the pod sleeps for the duration of jobActiveDeadline. readyTimeout bounds both
+// the wait for the pod to be ready, and the wait for completion.
 func EnsureJobContainerCompleted(
 	ctx context.Context,
 	c *suites.Clients,

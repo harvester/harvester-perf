@@ -1,0 +1,78 @@
+# AGENTS.md
+
+`hvperf` — Go CLI that runs benchmark suites against Harvester clusters. Layout and design:
+[DEVELOPMENT.md](DEVELOPMENT.md). Metrics: [METRICS.md](METRICS.md). Go version: `go.mod`.
+
+## Commands
+
+Go runs inside a container (Docker + BuildKit required); `go` directly also works.
+
+```bash
+make go/build   # ./dist/hvperf
+make go/test    # go test -cover -race -shuffle=on ./...
+make go/lint    # golangci-lint run (linters + gofmt check, see .golangci.yml)
+make tools      # etcd/netperf/iperf3 binaries into ./dist
+```
+
+## Conventions
+
+- Suite names are registry keys; a duplicate `Name()` silently overwrites the other suite.
+- Every suite option needs an entry in its `Default*Options()` (`internal/suites/options/default.go`);
+  that function is the schema that validates user config keys.
+- Suites honour `ctx` cancellation and delete what they create in the cluster, labelled with `runID`.
+- A case that cannot run for an environmental reason is `CaseResultStateSkipped`,
+not an error. e.g., monitoring add-on is not enabled
+- Build results with `NewCaseResult` / `NewCaseResultSkipped`, not struct literals.
+- Unit tests sit beside the code as `*_test.go`, standard `testing`, table-driven with `t.Run`.
+- Use `pkg/k8s` helpers before writing raw client-go; `go doc -all ./pkg/k8s` lists them.
+
+## Adding a suite
+
+1. `internal/suites/<name>/` — implement `pkg/suites.Suite`, embed `SuiteMarshaler`, set `s.Marshal = s`.
+2. `internal/suites/options/default.go` — add `Default<Name>Options()`, return it from `OptionsSchema()`.
+3. `<name>.go` `init()` — `pkgsuites.Register(...)`.
+4. `internal/suites/register.go` — blank-import the package.
+5. `DEVELOPMENT.md` (suite table, layout), `README.md`, `METRICS.md` — document it.
+
+## Maintenance matrix
+
+| Change | Also update |
+|---|---|
+| New or renamed suite option | `internal/suites/options/default.go`; `hvperf config template` output follows automatically |
+| New suite | `internal/suites/register.go`, `DEVELOPMENT.md` suite table + layout, `METRICS.md` |
+| `pkg/suites/result.go` result types | `pkg/suites/marshal.go`, `DEVELOPMENT.md` result-types table |
+| Tool version (`ETCD_VERSION`, `IPERF3_VERSION`, `NETPERF_VERSION`) | `Makefile`, `DEVELOPMENT.md` overrides table |
+| Go version | `go.mod`, `BCI_GO_TAG` in `Makefile`, `README.md` requirements |
+
+## Common pitfalls
+
+- Helper pods run privileged (`pkg/k8s/job.go`, `pkg/k8s/daemonset.go`); network and storage suites reset `HostNetwork`
+  to false for pod-network cases — keep that when copying a job spec.
+- `EnsureNamespace` labels pre-existing namespaces too (e.g. `-n default`); never delete namespaces by hvperf labels.
+- `canonicalizeRunOptions` (`cmd/run.go`) checks keys only; value types fail later in `options.FromOptions`.
+- Exclusive suites cannot run with any other suite; set `IsExclusive()` for anything that stresses the cluster.
+
+## Done means
+
+- `make go/lint` exits 0.
+- `make go/test` exits 0.
+- A behaviour change ships with a test that fails without the change.
+- A change to the `SuiteResult` JSON/YAML shape (`pkg/suites/marshal.go`, `pkg/suites/result.go`) updates
+  `marshal_test.go`.
+
+## Never merges without a human
+
+A person has to have **read this diff** before it lands. Telling an agent "merge it when you're done" is
+approving a goal, not this change — so it does not count for anything on this list. Everywhere else it counts
+fine, which is the point of having a list.
+
+- Anything in `pkg/k8s/job.go` or `pkg/k8s/daemonset.go` that changes pod `SecurityContext`, `HostPID`,
+  `HostNetwork` or volume mounts
+- Anything that changes the shape of `SuiteResult` output (`pkg/suites/marshal.go`, `pkg/suites/result.go`)
+- Anything that changes the exported `Suite` interface in `pkg/suites/suite.go`
+- `Dockerfile` base image or pinned tool digests/versions
+
+## Docs
+
+`README.md` (usage), `DEVELOPMENT.md` (design, adding a suite), `METRICS.md` (collected metrics). No changelog
+yet: no tags released.

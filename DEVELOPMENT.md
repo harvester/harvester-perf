@@ -7,6 +7,7 @@ Everything you need to know about developing and contributing to this project.
 - [Repository layout](#repository-layout)
 - [Building](#building)
 - [Adding a suite](#adding-a-suite)
+  - [Kubernetes helpers](#kubernetes-helpers)
 - [Design Abstraction](#design-abstraction)
   - [Test suites](#test-suites)
   - [Config canonicalization](#config-canonicalization)
@@ -119,6 +120,15 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
 Names are the registry key — two suites with the same `Name()` silently
 overwrite each other. Suites should honour `ctx` cancellation and clean up
 anything they create in the cluster.
+
+### Kubernetes helpers
+
+Before writing client-go code in a suite, check `pkg/k8s` for a shared helper.
+Run `go doc -all ./pkg/k8s` for signatures and behaviour.
+
+Never delete namespaces by hvperf labels. `EnsureNamespace` also labels a
+namespace that already existed, such as one passed with `-n`. Helper pods run
+privileged; read the pitfalls in `AGENTS.md` before you change their spec.
 
 ## Design Abstraction
 
