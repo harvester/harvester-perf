@@ -1,0 +1,628 @@
+[
+  {
+    "Name": "system-footprint",
+    "Params": null,
+    "RunID": "20261201152738",
+    "Results": [
+      {
+        "MetricResults": [
+          {
+            "Err": "",
+            "Query": "sum by (namespace, node) (rate(container_cpu_usage_seconds_total{container!=\"\", pod!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"}[5m]))",
+            "Samples": [
+              {
+                "metric": {
+                  "namespace": "cattle-monitoring-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.25674760085041043"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "harvester-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.050809383844196886"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "kube-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.2539218868554257"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "longhorn-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.04127030508319473"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-local-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.0009036216926252443"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.004540774712620502"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.023881120649044314"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-capi-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.0022730538285775045"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-turtles-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.539,
+                  "0.002181951967936869"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "avg_over_time((sum by (namespace, node) (container_memory_working_set_bytes{container!=\"\", pod!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"}))[5m:30s])",
+            "Samples": [
+              {
+                "metric": {
+                  "namespace": "cattle-monitoring-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "2020098867.2"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "harvester-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "3204019404.8"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "kube-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "4126628659.2"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "longhorn-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "1029572608"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-local-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "218354073.6"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "322114355.2"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "1680064512"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-capi-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "68546560"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-turtles-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.546,
+                  "96609484.8"
+                ]
+              }
+            ],
+            "Warnings": null
+          }
+        ],
+        "CaseName": "per-namespace resource usage",
+        "DateTimeStart": "2026-12-01T15:27:38.538913315-07:00",
+        "DateTimeEnd": "2026-12-01T15:27:38.549818737-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "MetricResults": [
+          {
+            "Err": "",
+            "Query": "sum by (namespace, node) (kube_pod_container_resource_requests{resource=\"cpu\", node!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"})",
+            "Samples": [
+              {
+                "metric": {
+                  "namespace": "harvester-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.55,
+                  "0.995"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "kube-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.55,
+                  "2.575"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-monitoring-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.55,
+                  "1.15"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-turtles-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.55,
+                  "0.01"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "longhorn-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.55,
+                  "1.321"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "sum by (namespace, node) (kube_pod_container_resource_requests{resource=\"memory\", node!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"})",
+            "Samples": [
+              {
+                "metric": {
+                  "namespace": "harvester-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.554,
+                  "3077570560"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "kube-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.554,
+                  "2974555520"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-monitoring-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.554,
+                  "2191038080"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-turtles-system",
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796164058.554,
+                  "134217728"
+                ]
+              }
+            ],
+            "Warnings": null
+          }
+        ],
+        "CaseName": "per-namespace resource requests",
+        "DateTimeStart": "2026-12-01T15:27:38.549935109-07:00",
+        "DateTimeEnd": "2026-12-01T15:27:38.557672273-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "MetricResults": [
+          {
+            "Err": "",
+            "Query": "node_memory_MemTotal_bytes * on(instance) group_left(nodename) node_uname_info",
+            "Samples": [
+              {
+                "metric": {
+                  "container": "node-exporter",
+                  "endpoint": "http-metrics",
+                  "instance": "192.168.122.30:9796",
+                  "job": "node-exporter",
+                  "namespace": "cattle-monitoring-system",
+                  "nodename": "isim-dev2",
+                  "pod": "rancher-monitoring-prometheus-node-exporter-8bfxq",
+                  "service": "rancher-monitoring-prometheus-node-exporter"
+                },
+                "value": [
+                  1796164058.558,
+                  "20548964352"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "node_memory_MemAvailable_bytes * on(instance) group_left(nodename) node_uname_info",
+            "Samples": [
+              {
+                "metric": {
+                  "container": "node-exporter",
+                  "endpoint": "http-metrics",
+                  "instance": "192.168.122.30:9796",
+                  "job": "node-exporter",
+                  "namespace": "cattle-monitoring-system",
+                  "nodename": "isim-dev2",
+                  "pod": "rancher-monitoring-prometheus-node-exporter-8bfxq",
+                  "service": "rancher-monitoring-prometheus-node-exporter"
+                },
+                "value": [
+                  1796164058.568,
+                  "7984238592"
+                ]
+              }
+            ],
+            "Warnings": null
+          }
+        ],
+        "CaseName": "host memory",
+        "DateTimeStart": "2026-12-01T15:27:38.557726496-07:00",
+        "DateTimeEnd": "2026-12-01T15:27:38.571640343-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "MetricResults": [
+          {
+            "Err": "",
+            "Query": "kube_node_status_allocatable{resource=\"cpu\"}",
+            "Samples": [
+              {
+                "metric": {
+                  "__name__": "kube_node_status_allocatable",
+                  "container": "kube-state-metrics",
+                  "endpoint": "http",
+                  "instance": "10.52.0.64:8080",
+                  "job": "kube-state-metrics",
+                  "namespace": "cattle-monitoring-system",
+                  "node": "isim-dev2",
+                  "pod": "rancher-monitoring-kube-state-metrics-55d8c7d85f-qwwgw",
+                  "resource": "cpu",
+                  "service": "rancher-monitoring-kube-state-metrics",
+                  "unit": "core"
+                },
+                "value": [
+                  1796164058.572,
+                  "11.01"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "kube_node_status_allocatable{resource=\"memory\"}",
+            "Samples": [
+              {
+                "metric": {
+                  "__name__": "kube_node_status_allocatable",
+                  "container": "kube-state-metrics",
+                  "endpoint": "http",
+                  "instance": "10.52.0.64:8080",
+                  "job": "kube-state-metrics",
+                  "namespace": "cattle-monitoring-system",
+                  "node": "isim-dev2",
+                  "pod": "rancher-monitoring-kube-state-metrics-55d8c7d85f-qwwgw",
+                  "resource": "memory",
+                  "service": "rancher-monitoring-kube-state-metrics",
+                  "unit": "byte"
+                },
+                "value": [
+                  1796164058.575,
+                  "20548964352"
+                ]
+              }
+            ],
+            "Warnings": null
+          }
+        ],
+        "CaseName": "node allocatable resources",
+        "DateTimeStart": "2026-12-01T15:27:38.571677293-07:00",
+        "DateTimeEnd": "2026-12-01T15:27:38.578342209-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      }
+    ],
+    "Verbose": false,
+    "Err": ""
+  },
+  {
+    "Name": "node-capacity",
+    "Params": null,
+    "RunID": "20261201152738",
+    "Results": [
+      {
+        "K8sResourceResults": [
+          {
+            "Resource": "node",
+            "Subject": "isim-dev2",
+            "Data": {
+              "architecture": "amd64",
+              "container.runtime": "containerd://2.3.7-k3s1",
+              "cpu.allocatable": "11010m",
+              "cpu.capacity": "12",
+              "ephemeral-storage.allocatable": "226723157019",
+              "ephemeral-storage.capacity": "233062456Ki",
+              "kernel.version": "6.12.0-160000.40-default",
+              "kubelet.version": "v1.36.6+rke2r1",
+              "memory.allocatable": "20067348Ki",
+              "memory.capacity": "20067348Ki",
+              "os.image": "Harvester v1.9.1",
+              "pods.capacity": "200",
+              "pods.running": "76"
+            },
+            "Err": ""
+          }
+        ],
+        "CaseName": "node os info",
+        "DateTimeStart": "2026-12-01T15:27:38.580442199-07:00",
+        "DateTimeEnd": "2026-12-01T15:27:38.590228534-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "CmdResults": [
+          {
+            "Cmd": "nsenter --target 1 --mount -- lsblk -o NAME,KNAME,SIZE,FSTYPE,LABEL,MOUNTPOINT,TYPE,PKNAME -J",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "blockdevices": [
+                {
+                  "name": "loop0",
+                  "kname": "loop0",
+                  "size": "3G",
+                  "fstype": "ext2",
+                  "label": "COS_ACTIVE",
+                  "mountpoint": "/",
+                  "type": "loop",
+                  "pkname": null
+                },
+                {
+                  "name": "sda",
+                  "kname": "sda",
+                  "size": "2G",
+                  "fstype": "ext4",
+                  "label": null,
+                  "mountpoint": "/var/lib/kubelet/pods/64930980-4136-486e-895b-71b7f17b35f0/volumes/kubernetes.io~csi/pvc-3886aa23-039d-48f8-9cda-d3d1fa759ed6/mount",
+                  "type": "disk",
+                  "pkname": null
+                },
+                {
+                  "name": "sdb",
+                  "kname": "sdb",
+                  "size": "5G",
+                  "fstype": "ext4",
+                  "label": null,
+                  "mountpoint": "/var/lib/kubelet/pods/5014e088-cd24-4a65-a61e-26d9b30b2206/volumes/kubernetes.io~csi/pvc-aad8e794-2426-43a6-aa93-6c7128671750/mount",
+                  "type": "disk",
+                  "pkname": null
+                },
+                {
+                  "name": "sdc",
+                  "kname": "sdc",
+                  "size": "50G",
+                  "fstype": "ext4",
+                  "label": null,
+                  "mountpoint": "/var/lib/kubelet/pods/8bb7b7e5-133e-4bc4-9a73-0f5d2e5bec0f/volumes/kubernetes.io~csi/pvc-c463ef49-03cf-4f59-9097-558277f498b0/mount",
+                  "type": "disk",
+                  "pkname": null
+                },
+                {
+                  "name": "sr0",
+                  "kname": "sr0",
+                  "size": "2K",
+                  "fstype": null,
+                  "label": null,
+                  "mountpoint": null,
+                  "type": "rom",
+                  "pkname": null
+                },
+                {
+                  "name": "vda",
+                  "kname": "vda",
+                  "size": "250G",
+                  "fstype": null,
+                  "label": null,
+                  "mountpoint": null,
+                  "type": "disk",
+                  "pkname": null,
+                  "children": [
+                    {
+                      "name": "vda1",
+                      "kname": "vda1",
+                      "size": "64M",
+                      "fstype": "vfat",
+                      "label": "COS_GRUB",
+                      "mountpoint": null,
+                      "type": "part",
+                      "pkname": "vda"
+                    },
+                    {
+                      "name": "vda2",
+                      "kname": "vda2",
+                      "size": "50M",
+                      "fstype": "ext4",
+                      "label": "COS_OEM",
+                      "mountpoint": "/oem",
+                      "type": "part",
+                      "pkname": "vda"
+                    },
+                    {
+                      "name": "vda3",
+                      "kname": "vda3",
+                      "size": "8G",
+                      "fstype": "ext4",
+                      "label": "COS_RECOVERY",
+                      "mountpoint": null,
+                      "type": "part",
+                      "pkname": "vda"
+                    },
+                    {
+                      "name": "vda4",
+                      "kname": "vda4",
+                      "size": "15G",
+                      "fstype": "ext4",
+                      "label": "COS_STATE",
+                      "mountpoint": "/run/initramfs/cos-state",
+                      "type": "part",
+                      "pkname": "vda"
+                    },
+                    {
+                      "name": "vda5",
+                      "kname": "vda5",
+                      "size": "226.9G",
+                      "fstype": "ext4",
+                      "label": "COS_PERSISTENT",
+                      "mountpoint": "/usr/local",
+                      "type": "part",
+                      "pkname": "vda"
+                    }
+                  ]
+                },
+                {
+                  "name": "vdb",
+                  "kname": "vdb",
+                  "size": "100G",
+                  "fstype": "ext4",
+                  "label": "HARV_LH_DEFAULT",
+                  "mountpoint": "/var/lib/harvester/defaultdisk",
+                  "type": "disk",
+                  "pkname": null
+                }
+              ]
+            },
+            "Stderr": ""
+          }
+        ],
+        "CaseName": "node disk info",
+        "DateTimeStart": "2026-12-01T15:27:38.600466603-07:00",
+        "DateTimeEnd": "2026-12-01T15:28:08.659062795-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      }
+    ],
+    "Verbose": false,
+    "Err": ""
+  }
+]

@@ -16,6 +16,10 @@ the user's confirmation before `hvperf run`**.
 - **Binary:** look for `hvperf` on `PATH`. If it is missing, ask the user for its
   path. Check with `hvperf version` (add `--client-only` if the cluster is not
   reachable yet). Every command supports `-h`.
+- **Source checkout:** in the `harvester-perf` repo, do not build `hvperf` and run
+  it directly (`make go/build`, then `./dist/hvperf run ...`). Run every benchmark
+  through this skill's workflow, so that no plan, validation or confirmation step
+  is skipped.
 - **Cluster access:** a kubeconfig from `--kubeconfig`, `KUBECONFIG`, or
   `~/.kube/config`. It needs RBAC to create and delete namespaces and workloads,
   and to `exec` into pods. Use the same `--kubeconfig`/`--context` for every
@@ -34,27 +38,57 @@ the user's confirmation before `hvperf run`**.
    and `requirements`. Each requirement has a `name`, a `description` and a
    `missingPolicy`: `fail` means the suite errors without it, `skip` means some of
    its cases are skipped.
-2. Ask what workload the user cares about, and map it to suites.
+2. Ask what workload the user cares about, and map it to suites. "Footprint"
+   means two suites: `system-footprint` and `node-capacity`.
 3. Check each requirement of the chosen suites (see [Requirements](#requirements)).
 4. Show the plan: suites, order, which are exclusive, rough duration, and each
    requirement that is not met with its effect (`fail` or `skip`). Recommend
    dropping a suite whose `fail` requirement is not met. Wait for confirmation.
 
-Suites run with their default parameters. Only if the user wants to change one:
-`hvperf config template > hvperf.yaml`, edit it, check it with
-`hvperf config validate -c hvperf.yaml`, and pass `--config hvperf.yaml` to `run`.
+Suites run with their default parameters. To override them, the user may give
+you the path to a YAML config file. Do not write or edit the config file
+yourself; use the path the user gives you.
+
+- Use one config file per `hvperf run`. Ask which file goes with which run.
+- Each top-level key must be a suite name from `hvperf list -o json`, or
+  `global`. `hvperf run` fails if a top-level key is not `global` or a suite in
+  that run, or if a key under a suite is not in that suite's schema.
+- Check the file, then pass it to the run:
+
+  ```bash
+  hvperf config validate -c <filepath>
+  hvperf run <suites> --config=<filepath> -o json > "$out/hvperf-<cluster>-<UTC>.json"
+  ```
+
+- `config validate` checks the file against every suite's schema, not against
+  this run. If `hvperf run` fails with `unknown suites in override options`, stop
+  and tell the user; do not edit the file.
 
 ### 2. Validate the cluster before every run
 
+- The `harvester-system` namespace exists. If it does not, the cluster is
+  probably not a Harvester cluster. Warn the user that some suites may fail, and
+  continue only if the user confirms.
 - System pods are healthy in `kube-system`, `harvester-system`, `longhorn-system`
   and `cattle-system`. If a suite needs monitoring, also `cattle-monitoring-system`.
 - The test namespace from the previous run is gone. The default is
   `harvester-perf-system`; `-n <namespace>` overrides it.
 
 ```bash
-kubectl get pods -A --no-headers | awk '$4 != "Running" && $4 != "Completed"'
+kubectl get ns harvester-system        # NotFound: probably not Harvester, warn
+kubectl get pods -A --no-headers | grep -vwE 'Running|Completed'   # no output: healthy
 kubectl get ns harvester-perf-system   # must be NotFound before the next run
 ```
+
+If the test namespace is still `Terminating`, wait for it to be deleted before
+the next run:
+
+```bash
+kubectl wait --for=delete ns/harvester-perf-system --timeout=180s
+```
+
+If the wait times out, stop and tell the user. Do not delete the namespace or
+its finalizers yourself.
 
 If something is unhealthy, stop and tell the user. Do not start a run on an
 unhealthy cluster.
@@ -65,11 +99,36 @@ unhealthy cluster.
   exclusive suite combined with any other suite.
 - **Non-exclusive suites:** may share one invocation as a comma-separated list,
   e.g. `hvperf run node-capacity,system-footprint`.
-- Always capture JSON, and keep it. It is the input for the report:
+- Before each `hvperf run`, create a new artifact folder for that run:
+  `hvperf-<cluster>-<YYYYMMDDTHHMMSSZ>/` (UTC, no colons, taken when the run
+  starts; get `<cluster>` as in step 5). One run means one folder, including
+  each exclusive run; never reuse a folder from an earlier run. Write every
+  artifact of the run (JSON, stderr, report) into its folder, and use the same
+  `<UTC>` for the folder and its files. Do not write artifacts anywhere else.
+- Always capture JSON and stderr, and keep both. JSON is the input for the
+  report. Stderr has the per-case progress and timings, and is the first place
+  to look when a case hangs or fails:
 
 ```bash
-hvperf run <suites> -o json > hvperf-<cluster>-<UTC>.json
+out=hvperf-<cluster>-<UTC>          # the artifact folder
+mkdir -p "$out"
+printf '{"session":"%s","cluster":"%s","suites":"%s","started":"%s","hvperf":"%s","harvester":"%s"}\n' \
+  "${CLAUDE_CODE_SESSION_ID:-unknown}" <cluster> <suites> <UTC> \
+  "$(hvperf version --client-only | sed -n 's/^Client version: //p')" \
+  "$(kubectl get settings.harvesterhci.io server-version -o jsonpath='{.value}')" \
+  > "$out/hvperf-run.json"
+hvperf run <suites> -o json > "$out/hvperf-<cluster>-<UTC>.json" \
+  2> "$out/hvperf-<cluster>-<UTC>.stderr"
 ```
+
+- `hvperf-run.json` marks which conversation created the folder, and records
+  the `hvperf` client version and the Harvester server version. Step 5 uses it
+  to find earlier runs to compare against, and to tell whether the binary or
+  Harvester changed between them. If `harvester` is empty, the
+  `server-version` setting was not readable; continue, and say so in the
+  report. Write it before
+  the run, so a failed run is marked too. Never edit the marker of an existing
+  folder.
 
 - Between exclusive runs, repeat step 2: wait for the namespace to be deleted and
   for system pods to be healthy.
@@ -92,11 +151,35 @@ Put the findings in the report's "Cluster health after the run" section.
 2. Render the skeleton. It builds the summary, failures and per-case tables:
 
    ```bash
-   python3 scripts/render_report.py hvperf-<cluster>-<UTC>.json --cluster <cluster> \
-     > hvperf-<cluster>-<UTC>.md
+   python3 scripts/render_report.py "$out/hvperf-<cluster>-<UTC>.json" --cluster <cluster> \
+     > "$out/hvperf-<cluster>-<UTC>.md"
    ```
 
-   Name both files `hvperf-<cluster>-<YYYYMMDDTHHMMSSZ>` (UTC, no colons).
+   Name both files `hvperf-<cluster>-<YYYYMMDDTHHMMSSZ>` (UTC, no colons), and
+   keep both in the artifact folder from step 3.
+
+   For CPU and memory queries, the script already converts values to cores and
+   GiB. It adds a **Total** row per node to per-namespace queries, and a
+   `% of allocatable` column when the run includes `kube_node_status_allocatable`.
+   Quote those figures; do not recompute them from the raw JSON. Other metrics
+   stay raw.
+
+   `--previous` is optional. Leave it out when there is no N-1 run in this
+   conversation, or when the user does not want a comparison; the report then
+   has no comparison header and no `Previous` or `Change` columns. If there is
+   an N-1 run to compare with (see **Compare with earlier runs** below), pass
+   its JSON with `--previous`:
+
+   ```bash
+   python3 scripts/render_report.py "$out/hvperf-<cluster>-<UTC>.json" --cluster <cluster> \
+     --previous "<N-1 folder>/<N-1 folder>.json" > "$out/hvperf-<cluster>-<UTC>.md"
+   ```
+
+   The script then names the N-1 folder in the report header. It adds
+   `Previous` and `Change` columns to every metric table, matched by query text
+   and labels, and a `Previous` column to node attribute tables. Rows that only
+   one run has show `not measured`. A query with no match in N-1 gets a note
+   that its text changed or is new.
 3. Fill in every `<!-- ... -->` marker, then delete the marker:
    - **Summary verdict:** 2-4 sentences for an operator. Is the cluster fit for
      the workload the user described? Lead with failures.
@@ -104,9 +187,60 @@ Put the findings in the report's "Cluster health after the run" section.
      and whether they look healthy. Pull the key figures out of raw stdout (netperf,
      iperf3, kbench, etcd benchmark) into a short table. Leave the raw output in
      its `<details>` block for developers.
+   - **Numbers you write:** round fractional values to 2 decimal places, or 3 if
+     2 would show `0.00` or hide a difference between values being compared
+     (e.g. `0.0042 s` becomes `0.004 s`, not `0.00 s`). Keep the unit. Use the
+     same precision for values in the same table column.
+   - **Compare with earlier runs:** by default, compare only the latest artifact
+     folder (N) with the previous folder that has a run of the same suite (N-1),
+     and only if this conversation created both. Read the JSON in the N-1
+     folder; do not rely on memory.
+     - A folder belongs to this conversation if the `session` in its
+       `hvperf-run.json` equals `CLAUDE_CODE_SESSION_ID`. Check the markers;
+       do not rely on remembering which folders you created. List the
+       candidates with:
+
+       ```bash
+       grep -l "\"session\":\"${CLAUDE_CODE_SESSION_ID}\"" hvperf-*/hvperf-run.json
+       ```
+
+     - If `CLAUDE_CODE_SESSION_ID` is not set (another agent harness), fall
+       back to the folders you remember creating in this conversation.
+     - A folder with no marker, or with `"session":"unknown"`, counts as older.
+     - If the working directory has older `hvperf-*` artifact folders from
+       other conversations, do not compare against them automatically. List
+       them (folder name, cluster, suites) and ask the user whether they want a
+       comparison. In the same question, tell the user that a comparison is most
+       accurate and efficient when both sets of artifacts come from the same
+       cluster. A comparison across two clusters is possible, but differences in
+       hardware, node count and add-ons can add noise.
+     - If the user asks for a comparison across clusters, label it as such in
+       the report, and do not call any difference growth or a regression.
+     - Take the previous values and changes from the `Previous` and `Change`
+       columns that `--previous` renders; do not compute them yourself. Name the
+       N-1 artifact folder in the text. If you add your own table that combines
+       rows (e.g. two namespaces in one row), sum the unrounded values from the
+       JSON, then round.
+     - Say how far apart the runs were, and what else changed between them.
+       Take the `hvperf` and Harvester versions from both folders'
+       `hvperf-run.json`; if a marker has no such field, write that the
+       version is unknown. A Harvester upgrade between runs changes the
+       measured system, so report it before any other change. Also
+       compare suite parameters, query text (the script flags queries that
+       changed) and cluster state.
+     - Split each change into what the measurement change explains (e.g. a new
+       namespace in the query filter) and what is like-for-like growth on the
+       same scope. Give both figures. Compare only like-for-like values when
+       calling something growth or a regression.
+     - Two runs show a difference, not a trend. Do not call it a regression
+       unless the user says the earlier run is their baseline.
+     - Mention the comparison in the summary verdict only when it changes the
+       conclusion.
    - Interpret with [references/METRICS.md](references/METRICS.md). It explains each metric and
      what good and bad values look like. Do not invent thresholds it does not give.
-4. Tell the user where the `.md` and `.json` files are.
+     For `system-footprint` and `node-capacity`, also read
+     [references/footprint.md](references/footprint.md).
+4. Tell the user the path of the artifact folder.
 
 Do not edit the script's tables by hand. If they are wrong, fix
 `scripts/render_report.py` or `assets/report-template.md` instead.

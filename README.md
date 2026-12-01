@@ -124,7 +124,8 @@ runs. Then ask the agent, for example:
 > for a database workload, and write me a report.
 
 The agent saves `hvperf-<cluster>-<timestamp>.json` (raw results) and
-`hvperf-<cluster>-<timestamp>.md` (the report) in the current directory.
+`hvperf-<cluster>-<timestamp>.md` (the report) in a timestamped folder,
+`hvperf-<cluster>-<timestamp>/`, under the current directory.
 
 ## Commands
 

@@ -4,7 +4,7 @@
 |---|---|---|
 | $cluster | $timestamp | $run_id |
 
-## Summary
+$comparison## Summary
 
 <!-- overall verdict: 2-4 sentences for operators. Is the cluster fit for the
 workload the user described? Lead with failures. -->
