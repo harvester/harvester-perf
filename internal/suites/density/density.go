@@ -70,7 +70,7 @@ type DensitySuite struct {
 }
 
 func (s *DensitySuite) SetProgressReporter(_ *suites.ProgressReporter) {}
-func (s *DensitySuite) Name() string                                   { return "density" }
+func (s *DensitySuite) Name() string                                   { return "vm-density" }
 func (s *DensitySuite) Description() string {
 	return "create containerdisk VMIs until the compute-density limit"
 }
