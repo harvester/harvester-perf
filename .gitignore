@@ -3,4 +3,5 @@ results/
 bin
 dist
 *.log
+.claude
 __pycache__
