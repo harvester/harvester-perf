@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	systemNamespaceFilter = `namespace=~"kube-system|kubevirt|cdi|longhorn-system|cattle-monitoring-system|cattle-logging-system|harvester-system|fleet-local"`
+	systemNamespaceFilter = `namespace=~"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system"`
 	promWindowMin         = time.Minute
 	densityRateLimit      = 100 * time.Millisecond
 )
