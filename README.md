@@ -13,6 +13,7 @@ against [SUSE Harvester](https://harvesterhci.io) clusters.
 - [Requirements](#requirements)
 - [Concept](#concept)
 - [Quick start](#quick-start)
+  - [Let an AI agent run it](#let-an-ai-agent-run-it)
 - [Commands](#commands)
   - [Setting up the tools](#setting-up-the-tools)
   - [Configuration File For Parameters Overrides](#configuration-file-for-parameters-overrides)
@@ -78,7 +79,7 @@ hvperf version
 hvperf run node-capacity
 
 # run several suites (one comma-separated argument, not a space-separated list)
-hvperf run node-capacity,etcd-benchmark
+hvperf run node-capacity,system-footprint
 
 # run exclusive suites one at a time because they stress the cluster and may
 # temporarily degrade its performance
@@ -86,6 +87,44 @@ hvperf run storage-kbench
 hvperf run etcd-benchmark
 hvperf run network-benchmark
 ```
+
+### Let an AI agent run it
+
+The `hvperf` skill teaches an AI agent to run benchmarks in a fixed
+**plan → validate → execute → report** flow:
+
+1. **Plan:** pick suites for your workload, and show you the order, duration and
+   unmet requirements. The agent waits for your confirmation; it never starts
+   `hvperf run` on its own.
+2. **Validate:** check system pods and each suite's requirements before every
+   run. It stops if the cluster is unhealthy.
+3. **Execute:** run exclusive suites one at a time, and non-exclusive suites
+   together in one run. It saves the JSON results and re-checks cluster health
+   after each run.
+4. **Report:** render the results into a markdown report, with failures first
+   and a plain-language reading of each result.
+
+The skill is the `skills/hvperf/` directory, in this repository or in the
+release archive. Copy it to where your agent looks for skills:
+
+```bash
+# Claude Code: for all your projects, or for one project
+cp -r skills/hvperf ~/.claude/skills/
+cp -r skills/hvperf <project>/.claude/skills/
+
+# GitHub Copilot (CLI, IDE agent mode): for all your projects, or for one repository
+cp -r skills/hvperf ~/.copilot/skills/
+cp -r skills/hvperf <repo>/.github/skills/
+```
+
+The skill also needs `kubectl` and Python 3.8+ on the machine where the agent
+runs. Then ask the agent, for example:
+
+> Check whether my Harvester cluster has enough storage and network performance
+> for a database workload, and write me a report.
+
+The agent saves `hvperf-<cluster>-<timestamp>.json` (raw results) and
+`hvperf-<cluster>-<timestamp>.md` (the report) in the current directory.
 
 ## Commands
 
