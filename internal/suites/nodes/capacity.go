@@ -169,7 +169,7 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 	}
 
 	var cmdResults []*suites.CmdResult
-	cmd := []string{"nsenter", "--target", "1", "--mount", "--", "lsblk", "-o", "NAME,KNAME,SIZE,FSTYPE,LABEL,MOUNTPOINT,TYPE,PKNAME"}
+	cmd := []string{"nsenter", "--target", "1", "--mount", "--", "lsblk", "-o", "NAME,KNAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS,TYPE,PKNAME,ROTA,MODEL"}
 	if opts.LsblkOutputFormat != "" {
 		cmd = append(cmd, opts.LsblkOutputFormat)
 	}
