@@ -1,0 +1,28 @@
+global:
+  etcdNamespace: kube-system
+  etcdReadyTimeout: 5m0s
+  jobActiveDeadline: 1h0m0s
+  jobPodImageName: registry.suse.com/bci/bci-base
+  jobPodImageTag: "15.7"
+  jobPodNode: ""
+  jobPodReadyTimeout: 1h0m0s
+  jobPodTTLAfterFinished: 5m0s
+  jobSuspend: false
+  longhornNamespace: longhorn-system
+  monitoringAddonName: rancher-monitoring
+  monitoringNamespace: cattle-monitoring-system
+  monitoringPodMonitorScrapeInterval: 10s
+  monitoringWaitPodMonitorTimeout: 10m0s
+  namespaceReadyTimeout: 5m0s
+  outputFormat: json
+network-benchmark:
+  iPerfClientMessageSizeBytes: 65507
+  iPerfClientParallelStreams: 4
+  iPerfIPFamily: "-4"
+  iPerfRemoteCopyTargetDir: /usr/local/bin/
+  iPerfServerPort: 22865
+  iPerfTestDurationSeconds: 10
+  netPerfIPFamily: "-4"
+  netPerfRemoteCopyTargetDir: /usr/local/bin/
+  netPerfTestLengthSeconds: 60
+  netPerfTestStartWaitSeconds: 2

@@ -233,7 +233,11 @@ diff <(grep -E "$sys" "$out/restarts-before.txt") <(kubectl get pods -A --no-hea
    output: IOPS, bandwidth, mean and p99 latency, and disk utilisation per
    test. For `etcd-benchmark`, it adds an etcd benchmark summary table to each
    case with `--report-perfdash` output: p50, p90 and p99 latency per
-   operation, range consistency and client count. Quote those figures; do not
+   operation, range consistency and client count. For `network-benchmark`, it
+   adds a network summary table to each netperf and iperf3 case: the test
+   settings (length or duration, message size, protocol and streams), then
+   throughput, latency percentiles, calls per second, retransmissions, datagram
+   loss, jitter and CPU, as the tool reports them. Quote those figures; do not
    recompute them from the raw JSON. Other metrics stay raw.
 
    `--previous` is optional. Leave it out when there is no N-1 run in this
@@ -253,9 +257,11 @@ diff <(grep -E "$sys" "$out/restarts-before.txt") <(kubectl get pods -A --no-hea
    matches query text, it replaces run-specific parts: the PVC name and a
    range window sized to the run, such as `[918s]` or `[1m25s]`. A window with
    zero seconds, such as `[5m0s]`, is a suite parameter and must match exactly.
-   In the fio and etcd benchmark
+   In the fio, etcd benchmark and network
    summaries, each metric cell shows `value (previous, change %)`, matched by
-   test (and direction, for fio). Rows that only
+   test (and direction, for fio; by row, for network). In the network summary,
+   the settings rows show `value (previous)`; when they differ, the two runs
+   are not like-for-like, so say so before quoting any change. Rows that only
    one run has show `not measured`. A query with no match in N-1 gets a note
    that its text changed or is new.
 3. Fill in every `<!-- ... -->` marker, then delete the marker:

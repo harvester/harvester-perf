@@ -270,5 +270,91 @@ class PerfdashTest(unittest.TestCase):
                                              {"Cmd": "y", "Stdout": "text"}]), "")
 
 
+NETPERF_STREAM = ("MIGRATED TCP STREAM TEST from 0.0.0.0 ...\nTHROUGHPUT=1245.14\nTHROUGHPUT_UNITS=10^6bits/s\n"
+                  "LOCAL_SEND_CALLS=1519978\nREMOTE_RECV_CALLS=1301040\nLOCAL_TRANSPORT_RETRANS=6\n")
+NETPERF_RR = ("MIGRATED UDP REQUEST/RESPONSE TEST ...\nTHROUGHPUT=44654.21\nTHROUGHPUT_UNITS=Trans/s\nMIN_LATENCY=13\n"
+              "MEAN_LATENCY=22.32\nP50_LATENCY=20\nP90_LATENCY=25\nP99_LATENCY=44\nMAX_LATENCY=10993\n"
+              "LOCAL_TRANSPORT_RETRANS=-1\n")
+
+
+def iperf3(protocol, streams, blksize, sent_bps, received_bps, retransmits=None, lost=None, jitter=None):
+    end = {"sum_sent": {"bits_per_second": sent_bps}, "sum_received": {"bits_per_second": received_bps},
+           "cpu_utilization_percent": {"host_total": 98.589, "remote_total": 64.016}}
+    if retransmits is not None:
+        end["sum_sent"]["retransmits"] = retransmits
+    if lost is not None:
+        end["sum"] = {"lost_percent": lost, "jitter_ms": jitter}
+    return {"start": {"test_start": {"protocol": protocol, "num_streams": streams, "blksize": blksize, "duration": 10}},
+            "end": end}
+
+
+class NetworkSummaryTest(unittest.TestCase):
+    """network-benchmark: one summary table per case, from netperf -k output or iperf3 -J JSON."""
+
+    STREAM = {"Cmd": "netperf -s 2 -H 10.52.0.64 -l 10 -t TCP_STREAM -- -k THROUGHPUT -m 1024 -P 42424",
+              "Stdout": NETPERF_STREAM}
+    RR = {"Cmd": "netperf -s 2 -H 10.52.0.72 -l 10 -t UDP_RR -- -k THROUGHPUT -r 1024,1024 -P 42424",
+          "Stdout": NETPERF_RR}
+
+    def test_netperf_stream(self):
+        out = rr.render_network([{"Cmd": "netserver -d -4", "Stdout": ""}, self.STREAM])
+        self.assertEqual(out.count("**network summary**"), 1)
+        for row in ("| Test length | 10 s |", "| Message size (bytes) | 1024 |", "| Throughput | 1245.14 Mbit/s |",
+                    "| Send calls/s | 151998 |", "| Receive calls/s | 130104 |", "| Retransmissions | 6 |"):
+            self.assertIn(row, out)
+
+    def test_netperf_rr_skips_unmeasured_retransmissions(self):
+        out = rr.render_network([self.RR])
+        for row in ("| Message size (bytes) | 1024,1024 |", "| Throughput | 44654.21 trans/s |",
+                    "| Latency p50 | 20 µs |", "| Latency p99 | 44 µs |", "| Latency mean | 22.32 µs |",
+                    "| Latency max | 10993 µs |"):
+            self.assertIn(row, out)
+        self.assertNotIn("Retransmissions", out)  # netperf prints -1 when it cannot measure them
+
+    def test_calls_per_second_compare_across_test_lengths(self):
+        longer = dict(self.STREAM, Cmd=self.STREAM["Cmd"].replace("-l 10", "-l 60"),
+                      Stdout=NETPERF_STREAM.replace("1519978", "9119868"))  # same rate over 60 s
+        out = rr.render_network([longer], rr.network_index([self.STREAM]))
+        self.assertIn("| Test length | 60 s (10 s) |", out)
+        self.assertIn("| Send calls/s | 151998 (151998, 0.00%) |", out)
+
+    def test_iperf3_tcp(self):
+        out = rr.render_network([{"Cmd": "iperf3 -c x -J", "Stdout": iperf3("TCP", 1, 1024, 1184919790.05, 1184913500.22, 49)}])
+        for row in ("| Protocol / streams | TCP / 1 |", "| Message size (bytes) | 1024 |", "| Duration | 10 s |",
+                    "| Throughput sent | 1184.92 Mbit/s |", "| Throughput received | 1184.91 Mbit/s |",
+                    "| Retransmissions | 49 |", "| CPU, client | 98.59% |", "| CPU, server | 64.02% |"):
+            self.assertIn(row, out)
+        self.assertNotIn("Datagrams lost", out)
+
+    def test_iperf3_udp(self):
+        out = rr.render_network([{"Cmd": "iperf3 -c x -J -u", "Stdout": iperf3("UDP", 1, 1024, 1391950344.13, 1384095492.65,
+                                                                            lost=0.5637, jitter=0.0041)}])
+        self.assertIn("| Datagrams lost | 0.56% |", out)
+        self.assertIn("| Jitter | 0.004 ms |", out)
+        self.assertNotIn("Retransmissions", out)
+
+    def test_compare_settings_and_values(self):
+        prev = rr.network_index([{"Stdout": iperf3("TCP", 1, 1024, 1e9, 1e9, 49)}])
+        out = rr.render_network([{"Stdout": iperf3("TCP", 4, 131072, 4e9, 4e9, 100)}], prev)
+        self.assertIn("| Protocol / streams | TCP / 4 (TCP / 1) |", out)
+        self.assertIn("| Message size (bytes) | 131072 (1024) |", out)
+        self.assertIn("| Throughput sent | 4000.00 Mbit/s (1000.00 Mbit/s, +300.00%) |", out)
+        self.assertIn("Rows without a number show the test settings.", out)
+
+    def test_row_missing_in_previous(self):
+        out = rr.render_network([self.STREAM], rr.network_index([self.RR]))
+        self.assertIn("| Send calls/s | 151998 (not measured) |", out)
+
+    def test_in_case_before_raw_output(self):
+        out = rr.render_case({"CaseName": "netperf TCP_STREAM", "State": "PASS", "CmdResults": [self.STREAM]})
+        self.assertLess(out.index("**network summary**"), out.index("<details><summary>stdout"))
+
+    def test_other_output_is_ignored(self):
+        # an iperf3 run that failed before printing JSON, and unrelated output
+        self.assertEqual(rr.render_network([{"Cmd": "iperf3 -c x -J -u", "Stdout": ""},
+                                            {"Cmd": "x", "Stdout": {"error": "block size invalid"}},
+                                            {"Cmd": "y", "Stdout": "PASS"}]), "")
+
+
 if __name__ == "__main__":
     unittest.main()

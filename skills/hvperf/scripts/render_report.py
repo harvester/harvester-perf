@@ -346,6 +346,90 @@ def render_perfdash(cmds, previous=None):
         COMPARE_NOTE if previous is not None else "")
 
 
+NETPERF_UNITS = {"10^6bits/s": " Mbit/s", "Trans/s": " trans/s"}
+# (key, label, decimals): netperf prints percentiles and the maximum in whole µs.
+NETPERF_LATENCY = (("P50_LATENCY", "Latency p50", 0), ("P90_LATENCY", "Latency p90", 0),
+                   ("P99_LATENCY", "Latency p99", 0), ("MEAN_LATENCY", "Latency mean", 2),
+                   ("MAX_LATENCY", "Latency max", 0))
+# Call counts grow with the test length, so they are shown per second to stay
+# comparable between runs of different lengths.
+NETPERF_CALLS = (("LOCAL_SEND_CALLS", "Send calls/s"), ("REMOTE_RECV_CALLS", "Receive calls/s"))
+
+
+def netperf_rows(cmd, stdout):
+    """Return [label, value, unit, digits] rows from netperf `-k` KEY=VALUE
+    output, or [] if stdout is not that format. Text rows (digits None) show
+    the test shape, so a reader sees when two runs used different settings."""
+    if not isinstance(stdout, str) or "THROUGHPUT=" not in stdout:
+        return []
+    kv = dict(re.findall(r"^(\w+)=(\S+)$", stdout, re.M))
+    length = re.search(r"\s-l (\d+)", cmd or "")
+    size = re.search(r"\s-[mr] (\S+)", cmd or "")
+    rows = [["Test length", f"{length.group(1)} s" if length else "-", "", None],
+            ["Message size (bytes)", size.group(1) if size else "-", "", None],
+            ["Throughput", float(kv["THROUGHPUT"]), NETPERF_UNITS.get(kv.get("THROUGHPUT_UNITS"), ""), 2]]
+    rows += [[label, float(kv[k]), " µs", digits] for k, label, digits in NETPERF_LATENCY if k in kv]
+    if length and int(length.group(1)) > 0:
+        rows += [[label, float(kv[k]) / int(length.group(1)), "", 0] for k, label in NETPERF_CALLS if k in kv]
+    # netperf prints -1 for a value it could not measure, e.g. UDP retransmissions.
+    if float(kv.get("LOCAL_TRANSPORT_RETRANS", -1)) >= 0:
+        rows.append(["Retransmissions", float(kv["LOCAL_TRANSPORT_RETRANS"]), "", 0])
+    return rows
+
+
+def iperf3_rows(stdout):
+    """Return [label, value, unit, digits] rows from iperf3 `-J` output, or []
+    if stdout is not iperf3 JSON with an end summary."""
+    if not isinstance(stdout, dict) or not isinstance(stdout.get("end"), dict):
+        return []
+    start = (stdout.get("start") or {}).get("test_start") or {}
+    end = stdout["end"]
+    sent, received, total = end.get("sum_sent") or {}, end.get("sum_received") or {}, end.get("sum") or {}
+    cpu = end.get("cpu_utilization_percent") or {}
+    rows = [["Protocol / streams", f"{start.get('protocol', '-')} / {start.get('num_streams', '-')}", "", None],
+            ["Message size (bytes)", str(start.get("blksize", "-")), "", None],
+            ["Duration", f"{start.get('duration', '-')} s", "", None]]
+    for label, value, unit, digits in (
+            ("Throughput sent", sent.get("bits_per_second"), " Mbit/s", 2),
+            ("Throughput received", received.get("bits_per_second"), " Mbit/s", 2),
+            ("Retransmissions", sent.get("retransmits"), "", 0),
+            ("Datagrams lost", total.get("lost_percent"), "%", 2),
+            ("Jitter", total.get("jitter_ms"), " ms", 3),
+            ("CPU, client", cpu.get("host_total"), "%", 2),
+            ("CPU, server", cpu.get("remote_total"), "%", 2)):
+        if isinstance(value, (int, float)):
+            rows.append([label, value / 1e6 if unit == " Mbit/s" else float(value), unit, digits])
+    return rows
+
+
+def network_rows(cmds):
+    return [r for c in cmds for r in netperf_rows(c.get("Cmd"), c.get("Stdout")) + iperf3_rows(c.get("Stdout"))]
+
+
+def network_index(cmds):
+    """Map row label to its network row, for comparison with another run."""
+    return {r[0]: r for r in network_rows(cmds)}
+
+
+def render_network(cmds, previous=None):
+    """One summary table for the netperf or iperf3 output in a case, or "" if
+    there is none. previous: network_index() of the previous run's case."""
+    rows = network_rows(cmds)
+    if not rows:
+        return ""
+    out = []
+    for label, value, unit, digits in rows:
+        old = None if previous is None else (previous.get(label) or [None, None])[1]
+        if digits is None:
+            text = value if previous is None else f"{value} ({NOT_MEASURED if old is None else old})"
+        else:
+            text = compare_cell(value, old if isinstance(old, (int, float)) else None, digits, unit, previous is not None)
+        out.append([label, text])
+    note = "\n\nCells: value in this run (previous run, change). Rows without a number show the test settings." \
+        if previous is not None else ""
+    return "\n**network summary**\n\n" + table(["Metric", "Value"], out) + note
+
+
 def render_case(case, alloc=None, previous=None):
     """previous maps query text to the same case's metric in the previous run,
     or is None when there is no comparison."""
@@ -375,6 +459,9 @@ def render_case(case, alloc=None, previous=None):
     perfdash = render_perfdash(case.get("CmdResults") or [], None if previous is None else previous.get("perfdash", {}))
     if perfdash:
         parts.append(perfdash)
+    network = render_network(case.get("CmdResults") or [], None if previous is None else previous.get("network", {}))
+    if network:
+        parts.append(network)
     for c in case.get("CmdResults") or []:
         stdout = c.get("Stdout")
         body = json.dumps(stdout, indent=2) if isinstance(stdout, (dict, list)) else str(stdout or "")
@@ -429,7 +516,7 @@ def query_key(query):
 
 def index_previous(results):
     """Map (suite, case) to {query_key(query) or ("k8s", resource, subject)
-    or "fio" or "perfdash": result}."""
+    or "fio" or "perfdash" or "network": result}."""
     out = {}
     for suite in results:
         for case in suite.get("Results") or []:
@@ -442,6 +529,8 @@ def index_previous(results):
                 entry["fio"] = fio_index(case.get("CmdResults") or [])
             if perfdash_index(case.get("CmdResults") or []):
                 entry["perfdash"] = perfdash_index(case.get("CmdResults") or [])
+            if network_index(case.get("CmdResults") or []):
+                entry["network"] = network_index(case.get("CmdResults") or [])
     return out
 
 
