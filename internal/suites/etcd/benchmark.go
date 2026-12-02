@@ -79,6 +79,19 @@ func (s *BenchmarkSuite) RunE(
 	}
 	log.V(1).Info("test namespace ready", "namespace", namespace)
 
+	// list of case results to be reported in the suite result
+	var caseResults []*suites.CaseResult
+
+	// check if monitoring addon is enabled and ready. if not, mark the monitoring
+	// test case as 'skipped'.
+	monitoringAvailable := true
+	monCaseName := "etcd monitoring (promql)"
+	var monErr error
+	if err := s.monitoring(ctx, runID, namespace, len(etcd.Items), o); err != nil {
+		monErr = err
+		monitoringAvailable = false
+	}
+
 	// ensure the job is created and ready
 	overrides := func(job *batchv1.Job) error {
 		envVar := corev1.EnvVar{
@@ -119,7 +132,6 @@ func (s *BenchmarkSuite) RunE(
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to copy tools to pod job %s/%s: %w", pod.GetNamespace(), pod.GetName(), err))
 	}
 
-	var caseResults []*suites.CaseResult
 	cases := []struct {
 		caseName     string
 		caseFn       func(context.Context, string, *corev1.Pod, *BenchmarkOptions, ...string) *suites.CaseResult
@@ -131,11 +143,6 @@ func (s *BenchmarkSuite) RunE(
 			optsOverride: func() *BenchmarkOptions { return o },
 		},
 		{
-			caseName:     "etcd check perf",
-			caseFn:       s.execCheckPerf,
-			optsOverride: func() *BenchmarkOptions { return o },
-		},
-		{
 			caseName:     "etcd benchmark (serial)",
 			caseFn:       s.execBenchmark,
 			optsOverride: func() *BenchmarkOptions { return o },
@@ -144,29 +151,44 @@ func (s *BenchmarkSuite) RunE(
 			caseName: "etcd benchmark (concurrent)",
 			caseFn:   s.execBenchmark,
 			optsOverride: func() *BenchmarkOptions {
-				o.PutLoadSize = DefaultConcurrentLoadSize
-				o.GRPCClientCount = DefaultConcurrentClientCount
-				o.GRPCConnCount = DefaultConcurrentConnCount
-				return o
+				clone := o.Clone()
+				clone.PutLoadSize = DefaultConcurrentLoadSize
+				clone.GRPCClientCount = DefaultConcurrentClientCount
+				clone.GRPCConnCount = DefaultConcurrentConnCount
+				return clone
 			},
+		},
+		{
+			caseName:     "etcd check perf",
+			caseFn:       s.execCheckPerf,
+			optsOverride: func() *BenchmarkOptions { return o },
 		},
 	}
 
+	benchmarkStart := time.Now()
 	for _, c := range cases {
 		cctx := klog.NewContext(ctx, log.WithValues("caseName", c.caseName))
 		s.CaseStart(cctx, s.Name(), c.caseName)
-		caseResult := c.caseFn(cctx, c.caseName, pod, c.optsOverride(), s.args(c.optsOverride())...)
+		optsOverride := c.optsOverride()
+		caseResult := c.caseFn(cctx, c.caseName, pod, optsOverride, s.args(optsOverride)...)
 		caseResults = append(caseResults, caseResult)
 		s.CaseDone(cctx, s.Name(), c.caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
 	}
 
-	caseName := "etcd monitoring (promql)"
-	cctx := klog.NewContext(ctx, log.WithValues("caseName", caseName))
+	// monitoring add-on is enabled and ready, wait for the prometheus job to be
+	// ready for scrape interval before executing promql queries
+	if monitoringAvailable {
+		log.V(1).Info("monitoring add-on is enabled and ready", "addonName", o.MonitoringAddonName, "namespace", o.MonitoringNamespace)
+		caseName := monCaseName
+		cctx := klog.NewContext(ctx, log.WithValues("caseName", caseName))
 
-	s.CaseStart(cctx, s.Name(), caseName)
-	caseResult := s.monitoring(cctx, caseName, runID, pod, len(etcd.Items), o)
-	caseResults = append(caseResults, caseResult)
-	s.CaseDone(cctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+		s.CaseStart(cctx, s.Name(), caseName)
+		caseResult := s.execPromQL(cctx, caseName, o, pod, time.Since(benchmarkStart))
+		caseResults = append(caseResults, caseResult)
+		s.CaseDone(cctx, s.Name(), caseName, caseResult.State, time.Since(caseResult.DateTimeStart))
+	} else {
+		caseResults = append(caseResults, suites.NewCaseResult(monCaseName, time.Now(), time.Now()).WithSkipped(monErr))
+	}
 
 	suiteParams, err := suites.ToSuiteParams(o)
 	if err != nil {
@@ -350,90 +372,83 @@ func (s *BenchmarkSuite) execBenchmark(
 
 func (s *BenchmarkSuite) monitoring(
 	ctx context.Context,
-	name string,
 	runID string,
-	pod *corev1.Pod,
+	namespace string,
 	etcdCount int,
 	opts *BenchmarkOptions,
-) *suites.CaseResult {
-	// check if monitoring addon is enabled and ready. if not, skip the promql
-	// execution.
-	start := time.Now()
+) error {
 	ready, err := k8s.MonitoringEnabled(ctx, s.Clients, opts.MonitoringNamespace, opts.MonitoringAddonName)
 	if err != nil {
-		err = fmt.Errorf("failed to check if monitoring addon is enabled, skipping promql execution: %w", err)
-		return suites.NewCaseResult(name, start, time.Now()).WithSkipped(err)
+		return fmt.Errorf("failed to check if monitoring addon is enabled, skipping promql execution: %w", err)
 	}
 
 	// skip if not ready
 	if !ready {
-		err = fmt.Errorf("monitoring add-on is not ready, skipping promql execution")
-		return suites.NewCaseResult(name, start, time.Now()).WithSkipped(err)
+		return fmt.Errorf("monitoring add-on is not ready, skipping promql execution")
 	}
 
 	// etcd metrics are not exposed by default, so we need to ensure that the pod
 	// monitor is created
 	podMonOpts := &k8s.PodMonitorOption{
 		Name:            s.Name(),
-		Namespace:       pod.GetNamespace(),
+		Namespace:       namespace,
 		EndpointScheme:  opts.EtcdMetricsScheme,
 		EtcdCount:       etcdCount,
 		LabelSelector:   k8s.EtcdLabelSelector.MatchLabels,
 		MetricsPortName: opts.EtcdMetricsPortName,
 		MetricsPath:     opts.EtcdMetricsPath,
-		RangeDuration:   opts.MonitoringRangeDuration,
+		ScrapeInterval:  opts.MonitoringPodMonitorScrapeInterval,
 		TargetNamespace: opts.EtcdNamespace,
 		WaitTimeout:     opts.MonitoringWaitPodMonitorTimeout,
 	}
-	if err := k8s.EnsurePodMonitor(
+	_, err = k8s.EnsurePodMonitor(
 		ctx,
 		s.Clients,
 		s.Name(),
 		runID,
 		podMonOpts,
-		pod,
-	); err != nil {
-		err = fmt.Errorf("failed to ensure pod monitor: %w", err)
-		return suites.NewCaseResult(name, start, time.Now()).WithSkipped(err)
-	}
-
-	metricResults := s.execPromQL(ctx, opts)
-	return suites.NewCaseResult(name, start, time.Now()).
-		WithMetricResults(metricResults).
-		WithRuntimeObjects(pod)
+	)
+	return err
 }
 
 func (s *BenchmarkSuite) execPromQL(
 	ctx context.Context,
+	caseName string,
 	opts *BenchmarkOptions,
-) []*suites.MetricResult {
+	pod *corev1.Pod,
+	benchmarkDuration time.Duration,
+) *suites.CaseResult {
+	rangeDuration := benchmarkDuration + opts.MonitoringPodMonitorScrapeInterval
+	rangeDuration = rangeDuration.Truncate(time.Second) + time.Second
+
 	queries := []string{
 		// p99 WAL fsync
-		fmt.Sprintf(`histogram_quantile(0.99,sum by (le, pod) (rate(etcd_disk_wal_fsync_duration_seconds_bucket{namespace='%s'}[%s])))`, opts.EtcdNamespace, opts.MonitoringRangeDuration),
+		fmt.Sprintf(`histogram_quantile(0.99,sum by (le, pod) (rate(etcd_disk_wal_fsync_duration_seconds_bucket{namespace='%s'}[%s])))`, opts.EtcdNamespace, rangeDuration),
 
 		// p99 backend commit
-		fmt.Sprintf(`histogram_quantile(0.99,sum by (le, pod) (rate(etcd_disk_backend_commit_duration_seconds_bucket{namespace='%s'}[%s])))`, opts.EtcdNamespace, opts.MonitoringRangeDuration),
+		fmt.Sprintf(`histogram_quantile(0.99,sum by (le, pod) (rate(etcd_disk_backend_commit_duration_seconds_bucket{namespace='%s'}[%s])))`, opts.EtcdNamespace, rangeDuration),
 
 		// rate of WAL write bytes
-		fmt.Sprintf(`sum by (pod) (rate(etcd_disk_wal_write_bytes_total{namespace='%s'}[%s]))`, opts.EtcdNamespace, opts.MonitoringRangeDuration),
+		fmt.Sprintf(`sum by (pod) (rate(etcd_disk_wal_write_bytes_total{namespace='%s'}[%s]))`, opts.EtcdNamespace, rangeDuration),
 
 		// p99 peer round-trip time
 		// query for ROUND_TRIPPER_RAFT_MESSAGE connection type to fetch small
 		// heartbeat/consensus traffic which dictates election-timeout risk
-		fmt.Sprintf(`histogram_quantile(0.99,sum by (le, pod, To) (rate(etcd_network_peer_round_trip_time_seconds_bucket{namespace='%s', ConnectionType='ROUND_TRIPPER_RAFT_MESSAGE'}[%s])))`, opts.EtcdNamespace, opts.MonitoringRangeDuration),
+		fmt.Sprintf(`histogram_quantile(0.99,sum by (le, pod, To) (rate(etcd_network_peer_round_trip_time_seconds_bucket{namespace='%s', ConnectionType='ROUND_TRIPPER_RAFT_MESSAGE'}[%s])))`, opts.EtcdNamespace, rangeDuration),
 
 		// peer send failure rates for multi-node cluster
 		// use the 'To' group-by to obtain the per peer node rates, instead of the
 		// cluster-wide rate
-		fmt.Sprintf(`sum by (pod, To) (rate(etcd_network_peer_sent_failures_total{namespace="%s"}[%s]))`, opts.EtcdNamespace, opts.MonitoringRangeDuration),
+		fmt.Sprintf(`sum by (pod, To) (rate(etcd_network_peer_sent_failures_total{namespace="%s"}[%s]))`, opts.EtcdNamespace, rangeDuration),
 
 		// peer receive failure rates for multi-node cluster
 		// use the 'From' group-by to obtain the per peer node rates, instead of the
 		// cluster-wide rate
-		fmt.Sprintf(`sum by (pod, From) (rate(etcd_network_peer_received_failures_total{namespace="%s"}[%s]))`, opts.EtcdNamespace, opts.MonitoringRangeDuration),
+		fmt.Sprintf(`sum by (pod, From) (rate(etcd_network_peer_received_failures_total{namespace="%s"}[%s]))`, opts.EtcdNamespace, rangeDuration),
 	}
 
 	var metricResults []*suites.MetricResult
+	start := time.Now()
 	for _, query := range queries {
 		v, _, err := prom.RunInstant(ctx, s.PromClient, query)
 		result := &suites.MetricResult{
@@ -445,7 +460,9 @@ func (s *BenchmarkSuite) execPromQL(
 		}
 		metricResults = append(metricResults, result)
 	}
-	return metricResults
+	return suites.NewCaseResult(caseName, start, time.Now()).
+		WithMetricResults(metricResults).
+		WithRuntimeObjects(pod)
 }
 
 // writeToTemp writes the given content to a temporary file and logs the path.
@@ -526,10 +543,10 @@ type BenchmarkOptions struct {
 	JobPodReadyTimeout          time.Duration
 	JobSuspend                  bool
 
-	MonitoringAddonName             string
-	MonitoringNamespace             string
-	MonitoringRangeDuration         time.Duration
-	MonitoringWaitPodMonitorTimeout time.Duration
+	MonitoringAddonName                string
+	MonitoringNamespace                string
+	MonitoringPodMonitorScrapeInterval time.Duration
+	MonitoringWaitPodMonitorTimeout    time.Duration
 
 	NamespaceReadyTimeout time.Duration
 
@@ -568,6 +585,13 @@ func NewBenchmarkOptions(override suites.Options) (*BenchmarkOptions, error) {
 
 	merged.SetPrimaryContainerName()
 	return options.FromOptions[*BenchmarkOptions](merged)
+}
+
+// Clone returns a copy of o. All fields are value types, so a struct copy is a
+// deep copy. Revisit if a pointer, slice or map field is added.
+func (o *BenchmarkOptions) Clone() *BenchmarkOptions {
+	clone := *o
+	return &clone
 }
 
 const (

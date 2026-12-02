@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/harvester/hvperf/pkg/suites"
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -25,6 +24,8 @@ var addonGVR = schema.GroupVersionResource{
 	Version:  "v1beta1",
 	Resource: "addons",
 }
+
+const scrapeTimeout = 10 * time.Second
 
 // MonitoringEnabled checks if the rancher-monitoring addon is enabled in the
 // specified namespace.
@@ -59,10 +60,9 @@ func EnsurePodMonitor(
 	suiteName string,
 	runID string,
 	opts *PodMonitorOption,
-	jobPod *corev1.Pod,
-) error {
-	if opts.EtcdCount <= 0 {
-		return fmt.Errorf("etcd count must be greater than 0, got %d", opts.EtcdCount)
+) (*monv1.PodMonitor, error) {
+	if err := opts.Validate(); err != nil {
+		return nil, err
 	}
 
 	var (
@@ -70,10 +70,11 @@ func EnsurePodMonitor(
 		namespaceSelector = monv1apply.NamespaceSelector().WithMatchNames(opts.TargetNamespace)
 		selector          = metav1apply.LabelSelector().WithMatchLabels(opts.LabelSelector)
 		metricsEndpoints  = monv1apply.PodMetricsEndpoint().
+					WithInterval(monv1.Duration(opts.ScrapeInterval.String())).
 					WithPort(opts.MetricsPortName).
 					WithPath(opts.MetricsPath).
 					WithScheme(monv1.Scheme(opts.EndpointScheme)).
-					WithScrapeTimeout("10s")
+					WithScrapeTimeout(monv1.Duration(scrapeTimeout.String()))
 	)
 	applyConfigSpec := monv1apply.PodMonitorSpec().
 		WithNamespaceSelector(namespaceSelector).
@@ -81,24 +82,20 @@ func EnsurePodMonitor(
 		WithPodMetricsEndpoints(metricsEndpoints)
 
 	applyConfig = applyConfig.WithSpec(applyConfigSpec)
-	if _, err := clients.MonClientSet.MonitoringV1().PodMonitors(opts.Namespace).Apply(ctx, applyConfig, metav1.ApplyOptions{
+	podMonitor, err := clients.MonClientSet.MonitoringV1().PodMonitors(opts.Namespace).Apply(ctx, applyConfig, metav1.ApplyOptions{
 		FieldManager: DefaultSSAFieldManager,
-	}); err != nil {
-		return err
+	})
+	if err != nil {
+		return nil, err
 	}
-	applyTime := time.Now()
 
-	var (
-		// jobName is auto-assigned by the PodMonitor controller
-		jobName = fmt.Sprintf("%s/%s", opts.Namespace, opts.Name)
-		waitErr error
-	)
-	if err := wait.PollUntilContextTimeout(ctx, time.Second*30, opts.WaitTimeout, true, func(ctx context.Context) (bool, error) {
-		// keep polling for the etcd job to be ready until timeout expired, ignoring
-		// any errors to keep the wait alive.
-		// intermediate errors are recorded using waitErr. waitErr gets reset on every
-		// iteration so that when the wait times out, only the final state is returned
-		// to the caller.
+	now := time.Now()
+	var waitErr error
+	if err := wait.PollUntilContextTimeout(ctx, opts.ScrapeInterval/2, opts.WaitTimeout, true, func(ctx context.Context) (bool, error) {
+		// keep polling for the etcd metrics job to be ready until timeout expired,
+		// ignoring any errors to keep the wait alive.
+		// intermediate errors are recorded using waitErr, but only the final waitErr
+		// is returned to the caller.
 		waitErr = nil
 		targets, err := clients.PromClient.Targets(ctx)
 		if err != nil {
@@ -108,20 +105,25 @@ func EnsurePodMonitor(
 
 		var readyCount int
 		for _, t := range targets.Active {
-			if string(t.Labels["job"]) == jobName &&
+			if string(t.Labels["job"]) == PodMonitorJobName(podMonitor) &&
 				t.Health == promv1.HealthGood &&
 				!t.LastScrape.IsZero() &&
-				t.LastScrape.After(applyTime.Add(opts.RangeDuration)) {
+				t.LastScrape.After(now.Add(opts.ScrapeInterval)) {
 				readyCount += 1
 			}
 		}
 
 		return readyCount == opts.EtcdCount, nil
 	}); err != nil {
-		return errors.Join(waitErr, err)
+		return podMonitor, errors.Join(waitErr, err)
 	}
+	return podMonitor, nil
+}
 
-	return nil
+// PodMonitorJobName returns the Prometheus job label that prometheus-operator
+// assigns to targets of pm when spec.jobLabel is unset.
+func PodMonitorJobName(pm *monv1.PodMonitor) string {
+	return pm.GetNamespace() + "/" + pm.GetName()
 }
 
 type PodMonitorOption struct {
@@ -133,6 +135,22 @@ type PodMonitorOption struct {
 	MetricsPortName string
 	MetricsPath     string
 	TargetNamespace string
-	RangeDuration   time.Duration
+	ScrapeInterval  time.Duration
 	WaitTimeout     time.Duration
+}
+
+func (o *PodMonitorOption) Validate() error {
+	if o.EtcdCount <= 0 {
+		return fmt.Errorf("etcd count must be greater than 0, got %d", o.EtcdCount)
+	}
+
+	if o.ScrapeInterval < scrapeTimeout {
+		return fmt.Errorf("scrape interval %s is less than scrape timeout %s", o.ScrapeInterval, scrapeTimeout)
+	}
+
+	if o.ScrapeInterval%time.Second != 0 {
+		return fmt.Errorf("scrape interval %s must be whole seconds", o.ScrapeInterval)
+	}
+
+	return nil
 }

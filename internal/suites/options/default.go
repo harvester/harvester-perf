@@ -9,22 +9,22 @@ import (
 // DefaultGlobalOptions returns the default options for the system test suite.
 func DefaultGlobalOptions() suites.Options {
 	return suites.Options{
-		"etcdNamespace":                   "kube-system",
-		"etcdReadyTimeout":                300 * time.Second,
-		"jobActiveDeadline":               3600 * time.Second,
-		"jobPodImageName":                 "registry.suse.com/bci/bci-base",
-		"jobPodImageTag":                  "latest",
-		"jobPodNode":                      "",
-		"jobPodTTLAfterFinished":          300 * time.Second,
-		"jobPodReadyTimeout":              3600 * time.Second,
-		"jobSuspend":                      false,
-		"longhornNamespace":               "longhorn-system",
-		"monitoringAddonName":             "rancher-monitoring",
-		"monitoringNamespace":             "cattle-monitoring-system",
-		"monitoringRangeDuration":         300 * time.Second,
-		"monitoringWaitPodMonitorTimeout": 600 * time.Second,          // 2x the EtcdRangeDuration to allow for Prometheus to scrape etcd metrics
-		"namespaceReadyTimeout":           300 * time.Second,          // accommodate for cleanup in back-to-back test runs
-		"outputFormat":                    suites.OutputFormatDefault, // default means use the tools default output format
+		"etcdNamespace":                      "kube-system",
+		"etcdReadyTimeout":                   300 * time.Second,
+		"jobActiveDeadline":                  3600 * time.Second,
+		"jobPodImageName":                    "registry.suse.com/bci/bci-base",
+		"jobPodImageTag":                     "15.7",
+		"jobPodNode":                         "",
+		"jobPodTTLAfterFinished":             300 * time.Second,
+		"jobPodReadyTimeout":                 3600 * time.Second,
+		"jobSuspend":                         false,
+		"longhornNamespace":                  "longhorn-system",
+		"monitoringAddonName":                "rancher-monitoring",
+		"monitoringNamespace":                "cattle-monitoring-system",
+		"monitoringPodMonitorScrapeInterval": 10 * time.Second,
+		"monitoringWaitPodMonitorTimeout":    600 * time.Second,
+		"namespaceReadyTimeout":              300 * time.Second,          // accommodate for cleanup in back-to-back test runs
+		"outputFormat":                       suites.OutputFormatDefault, // default means use the tools default output format
 	}
 }
 
