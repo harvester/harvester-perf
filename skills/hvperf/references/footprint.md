@@ -50,3 +50,43 @@ from the API.
 
 A CPU difference (for example capacity 12, allocatable 11.01) with no memory
 difference means only CPU is reserved. That is the same finding: report it.
+
+## Node Disks
+
+The `node disk info` case runs `lsblk -J` on each node. Use it to tell the
+node's disks and partitions apart, and to find which device holds a path.
+
+### Partition labels
+
+Harvester's OS installer labels its partitions. Read the `label` field:
+
+| Label | Purpose |
+|---|---|
+| `COS_GRUB` | Boot partition. |
+| `COS_OEM` | OEM configuration, mounted at `/oem`. |
+| `COS_RECOVERY` | Recovery system. |
+| `COS_STATE` | OS images, mounted at `/run/initramfs/cos-state`. |
+| `COS_ACTIVE` | Active OS image, a loop device mounted at `/`. |
+| `COS_PERSISTENT` | Persistent data. Harvester bind-mounts many paths from it, including `/var/lib/rancher`, `/var/lib/kubelet`, `/var/lib/longhorn` and `/var/log`. |
+| `HARV_LH_DEFAULT` | Harvester's default Longhorn disk, mounted at `/var/lib/harvester/defaultdisk`. |
+
+- **Mount points:** `COS_PERSISTENT` has many bind mounts. Read the
+  `mountpoints` field, which is a list with every mount point.
+- **Longhorn volumes:** `sdX` devices whose `mountpoints` are CSI paths are
+  attached Longhorn volumes, not node disks; see `storage.md`.
+
+### Disk type and model
+
+If the `lsblk` output has the `rota` and `model` fields:
+
+- `rota` `false` (or `0`) means the kernel sees a non-rotational disk, such as
+  an SSD or NVMe disk. `true` (or `1`) means a rotational disk (HDD). Longhorn
+  recommends SSD or NVMe; see `storage.md`.
+- A virtual disk may report a `model` such as `QEMU HARDDISK`, or no model
+  (virtio-blk `vdX` disks). Its `rota` value describes the virtual device, not
+  the host disk under it. Say so, and do not use it to tell SSD from HDD.
+- On a virtual machine, `/sys/block/<vdX>/cache_type` on the node shows the
+  write cache mode that the guest sees for a virtio-blk disk.
+
+If the output has no `rota` or `model` field, say that the disk type is not
+known.

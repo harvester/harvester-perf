@@ -3,7 +3,7 @@ global:
   etcdReadyTimeout: 5m0s
   jobActiveDeadline: 1h0m0s
   jobPodImageName: registry.suse.com/bci/bci-base
-  jobPodImageTag: latest
+  jobPodImageTag: "15.7"
   jobPodNode: ""
   jobPodReadyTimeout: 1h0m0s
   jobPodTTLAfterFinished: 5m0s

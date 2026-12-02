@@ -46,6 +46,29 @@ result against a baseline, and use these rules from the kbench README:
   40%, or CPU starvation affects the latency. hvperf only measures it when
   `CPUIdleProf` is enabled. If it is `disabled`, say that you cannot check it.
 
+## Longhorn Disks and Volumes on a Node
+
+`lsblk` does not show which disks Longhorn uses. Longhorn lists its disks, with
+each disk's path and capacity, in its node resources (`nodes.longhorn.io`).
+Match each disk path against the `mountpoints` in the `node-capacity` suite's
+`lsblk` output to find its device; `footprint.md` explains the partition labels.
+The default disk is `/var/lib/harvester/defaultdisk`, on the `HARV_LH_DEFAULT`
+device. `/var/lib/longhorn` is a bind mount on `COS_PERSISTENT`, and holds
+Longhorn data only if Longhorn lists it as a disk path.
+
+### Longhorn volumes appear as `sdX` devices
+
+Longhorn attaches each volume to its node as a SCSI disk, such as `sda` or
+`sdd`. You can tell them apart from node disks because their `mountpoints` are
+CSI paths: `/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/...`
+and `/var/lib/kubelet/pods/.../volumes/kubernetes.io~csi/pvc-.../mount`.
+
+- **kbench `Disk util`:** fio's `disk_util` names the device under the test
+  file, which is the Longhorn volume, not the node disk. A value near 100%
+  shows that the volume always had I/O queued. It does not show whether the
+  limit is Longhorn's engine or the disk under it. Do not call the node disk
+  the bottleneck on this evidence alone.
+
 ## Longhorn Reference Figures
 
 Ref: <https://longhorn.io/docs/latest/best-practices/>
