@@ -274,20 +274,76 @@ def render_fio(cmds, previous=None):
     def metric(r, i):
         if r[i] is None:
             return "-"
-        text = f"{r[i]:.{fmt[i]}f}{units[i]}"
-        if previous is None:
-            return text
-        old = (previous.get((r[0], r[1])) or [None] * 8)[i]
-        if old is None:
-            return f"{text} ({NOT_MEASURED})"
-        change = f", {signed(100 * (r[i] - old) / old, 2)}%" if old else ""
-        return f"{text} ({old:.{fmt[i]}f}{units[i]}{change})"
+        old = None if previous is None else (previous.get((r[0], r[1])) or [None] * 8)[i]
+        return compare_cell(r[i], old, fmt[i], units[i], previous is not None)
 
     out = [[r[0], r[1], r[2]] + [metric(r, i) for i in (3, 4, 5, 6)] + [r[7]] for r in rows]
-    note = "" if previous is None else "\n\nMetric cells: value in this run (previous run, change)."
     return "\n**fio summary**\n\n" + table(
         ["Test", "Direction", "Block size / iodepth / jobs", "IOPS", "Bandwidth", "Mean latency",
-         "p99 completion latency", "Disk util"], out) + note
+         "p99 completion latency", "Disk util"], out) + (COMPARE_NOTE if previous is not None else "")
+
+
+COMPARE_NOTE = "\n\nMetric cells: value in this run (previous run, change)."
+
+
+def compare_cell(value, old, digits, unit, compare):
+    """"value", or with compare=True "value (previous, change %)"."""
+    text = f"{value:.{digits}f}{unit}"
+    if not compare:
+        return text
+    if old is None:
+        return f"{text} ({NOT_MEASURED})"
+    change = f", {signed(100 * (value - old) / old, 2)}%" if old else ""
+    return f"{text} ({old:.{digits}f}{unit}{change})"
+
+
+PERCENTILES = ("Perc50", "Perc90", "Perc99")
+CONSISTENCY = {"l": "linearizable", "s": "serializable"}
+
+
+def perfdash_rows(cmd, stdout):
+    """Return one [test, unit, p50, p90, p99] row per data item of etcd
+    benchmark `--report-perfdash` JSON, or [] if stdout is not that format.
+    The test name comes from the command: the operation, the range
+    consistency, and the client count."""
+    if not isinstance(stdout, dict) or not isinstance(stdout.get("dataItems"), list):
+        return []
+    consistency = re.search(r"--consistency[ =](\w+)", cmd or "")
+    clients = re.search(r"--clients[ =](\d+)", cmd or "")
+    rows = []
+    for item in stdout["dataItems"]:
+        data = item.get("data") or {}
+        if not all(isinstance(data.get(k), (int, float)) for k in PERCENTILES):
+            continue
+        name = ((item.get("labels") or {}).get("Operation") or "-").lower()
+        if consistency:
+            name += f" ({CONSISTENCY.get(consistency.group(1), consistency.group(1))})"
+        if clients:
+            name += f", {clients.group(1)} client" + ("s" if clients.group(1) != "1" else "")
+        rows.append([name, item.get("unit") or ""] + [float(data[k]) for k in PERCENTILES])
+    return rows
+
+
+def perfdash_index(cmds):
+    """Map test name to its perfdash row, for comparison with another run."""
+    return {r[0]: r for c in cmds for r in perfdash_rows(c.get("Cmd"), c.get("Stdout"))}
+
+
+def render_perfdash(cmds, previous=None):
+    """One latency table for all etcd benchmark outputs in a case, or "" if
+    there are none. previous: perfdash_index() of the previous run's case."""
+    rows = [r for c in cmds for r in perfdash_rows(c.get("Cmd"), c.get("Stdout"))]
+    if not rows:
+        return ""
+    digits = {i: places([r[i] for r in rows]) for i in (2, 3, 4)}
+    out = []
+    for r in rows:
+        old = None if previous is None else previous.get(r[0])
+        unit = f" {r[1]}" if r[1] else ""
+        out.append([r[0]] + [compare_cell(r[i], None if old is None else old[i], digits[i], unit, previous is not None)
+                             for i in (2, 3, 4)])
+    return "\n**etcd benchmark summary**\n\n" + table(["Test", "p50", "p90", "p99"], out) + (
+        COMPARE_NOTE if previous is not None else "")
 
 
 def render_case(case, alloc=None, previous=None):
@@ -316,6 +372,9 @@ def render_case(case, alloc=None, previous=None):
     fio = render_fio(case.get("CmdResults") or [], None if previous is None else previous.get("fio", {}))
     if fio:
         parts.append(fio)
+    perfdash = render_perfdash(case.get("CmdResults") or [], None if previous is None else previous.get("perfdash", {}))
+    if perfdash:
+        parts.append(perfdash)
     for c in case.get("CmdResults") or []:
         stdout = c.get("Stdout")
         body = json.dumps(stdout, indent=2) if isinstance(stdout, (dict, list)) else str(stdout or "")
@@ -350,8 +409,14 @@ def render_suites(results, alloc=None, previous=None):
 
 
 # Parts of a query that hvperf derives from the run itself: the PVC it created
-# and a range window sized to the run's duration, e.g. [918s].
-RUN_SPECIFIC = [(re.compile(r"\bpvc=(['\"])[^'\"]*\1"), "pvc=<run>"), (re.compile(r"\[\d+s\]"), "[<run>]")]
+# and a range window sized to the run's duration, e.g. [918s] or, in Go's
+# duration format, [1m25s]. A window with zero seconds, such as [5m0s] or [5m],
+# is a suite parameter and stays as it is. A run-sized window that happens to
+# be a whole minute is then not matched, which only drops one comparison.
+RUN_SPECIFIC = [
+    (re.compile(r"\bpvc=(['\"])[^'\"]*\1"), "pvc=<run>"),
+    (re.compile(r"\[(?:\d+h)?(?:\d+m)?(?!0s\])\d+s\]"), "[<run>]"),
+]
 
 
 def query_key(query):
@@ -364,7 +429,7 @@ def query_key(query):
 
 def index_previous(results):
     """Map (suite, case) to {query_key(query) or ("k8s", resource, subject)
-    or "fio": result}."""
+    or "fio" or "perfdash": result}."""
     out = {}
     for suite in results:
         for case in suite.get("Results") or []:
@@ -375,6 +440,8 @@ def index_previous(results):
                 entry[("k8s", k.get("Resource"), k.get("Subject"))] = k.get("Data") or {}
             if fio_index(case.get("CmdResults") or []):
                 entry["fio"] = fio_index(case.get("CmdResults") or [])
+            if perfdash_index(case.get("CmdResults") or []):
+                entry["perfdash"] = perfdash_index(case.get("CmdResults") or [])
     return out
 
 

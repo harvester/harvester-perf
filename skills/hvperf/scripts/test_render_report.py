@@ -173,6 +173,18 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(rr.query_key(old), rr.query_key(new))
         self.assertNotEqual(rr.query_key("rate(x[5m])"), rr.query_key("rate(x[10m])"))
 
+    def test_run_sized_go_duration_windows_match(self):
+        for old, new in [("[1m25s]", "[1m31s]"), ("[85s]", "[1m31s]"), ("[1h0m5s]", "[59m59s]")]:
+            with self.subTest(old=old, new=new):
+                self.assertEqual(rr.query_key(f"rate(x{old})"), rr.query_key(f"rate(x{new})"))
+
+    def test_parameter_windows_stay_distinct(self):
+        # zero-second windows are suite parameters, not run-sized
+        for a, b in [("[5m0s]", "[10m0s]"), ("[5m0s]", "[1m25s]"), ("[1h0m0s]", "[5m]")]:
+            with self.subTest(a=a, b=b):
+                self.assertNotEqual(rr.query_key(f"rate(x{a})"), rr.query_key(f"rate(x{b})"))
+        self.assertEqual(rr.query_key("rate(x[5m0s])"), "rate(x[5m0s])")
+
     def test_signed(self):
         self.assertEqual(rr.signed(-0.0001, 3), "0.000")
         self.assertEqual(rr.signed(0.25, 2), "+0.25")
@@ -218,6 +230,44 @@ class FioTest(unittest.TestCase):
 
     def test_no_fio_no_table(self):
         self.assertEqual(rr.render_fio([{"Stdout": "plain"}, {"Stdout": {"jobs": []}}]), "")
+
+
+def perfdash(op, p50, p90, p99):
+    return {"version": "v1", "dataItems": [{"data": {"Perc50": p50, "Perc90": p90, "Perc99": p99},
+                                            "labels": {"Operation": op}, "unit": "ms"}]}
+
+
+class PerfdashTest(unittest.TestCase):
+    """etcd-benchmark: one latency table per case, from --report-perfdash JSON."""
+
+    CMDS = [
+        {"Cmd": "benchmark --conns 1 --clients 1 put --total 10000", "Stdout": perfdash("PUT", 0.675, 1.1875, 1.8953)},
+        {"Cmd": "benchmark --conns 1 --clients 1 range k --consistency l", "Stdout": perfdash("RANGE", 0.1289, 0.1853, 0.4674)},
+        {"Cmd": "benchmark --conns 100 --clients 500 range k --consistency s", "Stdout": perfdash("RANGE", 2.5813, 8.8674, 31.7973)},
+        {"Cmd": "etcdctl check perf", "Stdout": "PASS"},
+    ]
+
+    def test_rows_named_from_command(self):
+        out = rr.render_perfdash(self.CMDS)
+        self.assertEqual(out.count("**etcd benchmark summary**"), 1)
+        self.assertIn("| put, 1 client | 0.68 ms | 1.19 ms | 1.90 ms |", out)
+        self.assertIn("| range (linearizable), 1 client | 0.13 ms | 0.19 ms | 0.47 ms |", out)
+        self.assertIn("| range (serializable), 500 clients | 2.58 ms | 8.87 ms | 31.80 ms |", out)
+
+    def test_compare_with_previous(self):
+        prev = rr.perfdash_index([{"Cmd": self.CMDS[0]["Cmd"], "Stdout": perfdash("PUT", 0.5, 1.0, 2.0)}])
+        out = rr.render_perfdash(self.CMDS, prev)
+        self.assertIn("| put, 1 client | 0.68 ms (0.50 ms, +35.00%) | 1.19 ms (1.00 ms, +18.75%) | 1.90 ms (2.00 ms, -5.24%) |", out)
+        self.assertIn("| range (linearizable), 1 client | 0.13 ms (not measured) |", out)
+        self.assertIn("Metric cells: value in this run (previous run, change).", out)
+
+    def test_in_case_before_raw_output(self):
+        out = rr.render_case({"CaseName": "etcd benchmark (serial)", "State": "PASS", "CmdResults": self.CMDS})
+        self.assertLess(out.index("**etcd benchmark summary**"), out.index("<details><summary>stdout"))
+
+    def test_other_output_is_ignored(self):
+        self.assertEqual(rr.render_perfdash([{"Cmd": "x", "Stdout": {"dataItems": [{"data": {"Perc50": "?"}}]}},
+                                             {"Cmd": "y", "Stdout": "text"}]), "")
 
 
 if __name__ == "__main__":

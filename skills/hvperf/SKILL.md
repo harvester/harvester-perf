@@ -93,6 +93,10 @@ its finalizers yourself.
 If something is unhealthy, stop and tell the user. Do not start a run on an
 unhealthy cluster.
 
+Do not bring up pod restarts before a run, in this step or in the plan.
+Restarts from before the run are not findings; step 4 reports only the
+restarts that happen during the run.
+
 ### 3. Execute
 
 - **Exclusive suites:** one per `hvperf run` invocation. `hvperf run` rejects an
@@ -117,6 +121,9 @@ printf '{"session":"%s","cluster":"%s","suites":"%s","started":"%s","hvperf":"%s
   "$(hvperf version --client-only | sed -n 's/^Client version: //p')" \
   "$(kubectl get settings.harvesterhci.io server-version -o jsonpath='{.value}')" \
   > "$out/hvperf-run.json"
+kubectl get pods -A --no-headers \
+  -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,RESTARTS:.status.containerStatuses[*].restartCount' \
+  > "$out/restarts-before.txt"
 hvperf run <suites> -o json > "$out/hvperf-<cluster>-<UTC>.json" \
   2> "$out/hvperf-<cluster>-<UTC>.stderr"
 ```
@@ -129,6 +136,10 @@ hvperf run <suites> -o json > "$out/hvperf-<cluster>-<UTC>.json" \
   report. Write it before
   the run, so a failed run is marked too. Never edit the marker of an existing
   folder.
+- `restarts-before.txt` is a snapshot of every pod's restart counts, one count
+  per container. Step 4 diffs against it to find the restarts that happened
+  during the run. Take it right before `hvperf run`, and do not mention it to
+  the user.
 
 - Between exclusive runs, repeat step 2: wait for the namespace to be deleted and
   for system pods to be healthy.
@@ -148,7 +159,8 @@ Cancel a run only when the user asks. Then:
    waiting for the condition`). That is the cancel, not a cluster fault.
 2. Wait for the test namespace to be deleted, with the `kubectl wait` command
    in step 2. If the wait times out, stop and tell the user.
-3. Do the step 4 health checks, including the restart check.
+3. Do the step 4 health checks, except the restart check. Do not report pod
+   restarts for a cancelled run.
 
 Keep the artifact folder of the cancelled run, and do not render a report for
 it unless the user asks. Do not use it as the N-1 run in a comparison.
@@ -165,9 +177,32 @@ kubectl wait --for=delete ns/harvester-perf-system --timeout=300s
 If the wait times out, stop and tell the user, as in step 2. Then re-run the
 step 2 checks. You are not responsible for fixing the cluster, but you
 **must** tell the user about any control-plane or system pod that is not Ready,
-is in `CrashLoopBackOff`, or has restarted during the run
-(`kubectl get pods -A --sort-by='.status.containerStatuses[0].restartCount'`).
+is in `CrashLoopBackOff`, or has restarted during the run.
 Put the findings in the report's "Cluster health after the run" section.
+
+Only restarts in these system namespaces matter: `cattle-capi-system`,
+`cattle-fleet-local-system`, `cattle-fleet-system`, `cattle-monitoring-system`,
+`cattle-system`, `cattle-turtles-system`, `fleet-local`, `harvester-system`,
+`kube-system` and `longhorn-system`. Do not report restarts in any other
+namespace, such as VM namespaces or the test namespace.
+
+To find the restarts that happened during the run, diff the snapshot from
+step 3 against the current counts, filtered to the system namespaces:
+
+```bash
+sys='^(cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system) '
+diff <(grep -E "$sys" "$out/restarts-before.txt") <(kubectl get pods -A --no-headers \
+  -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,RESTARTS:.status.containerStatuses[*].restartCount' \
+  | grep -E "$sys")
+```
+
+- No output: no pod restarted during the run.
+- A pod whose count went up restarted during the run. Report it.
+- A pod that is only in the old or only in the new list was deleted or
+  replaced during the run (e.g. a new ReplicaSet pod). Report it as replaced,
+  not as a restart.
+- Report only what the diff shows. Do not report the total restart counts:
+  they include restarts from before the run.
 
 ### 5. Report
 
@@ -196,8 +231,10 @@ Put the findings in the report's "Cluster health after the run" section.
    `% of allocatable` column when the run includes `kube_node_status_allocatable`.
    For `storage-kbench`, it adds a fio summary table to each case with fio
    output: IOPS, bandwidth, mean and p99 latency, and disk utilisation per
-   test. Quote those figures; do not recompute them from the raw JSON. Other
-   metrics stay raw.
+   test. For `etcd-benchmark`, it adds an etcd benchmark summary table to each
+   case with `--report-perfdash` output: p50, p90 and p99 latency per
+   operation, range consistency and client count. Quote those figures; do not
+   recompute them from the raw JSON. Other metrics stay raw.
 
    `--previous` is optional. Leave it out when there is no N-1 run in this
    conversation, or when the user does not want a comparison; the report then
@@ -214,9 +251,11 @@ Put the findings in the report's "Cluster health after the run" section.
    `Previous` and `Change` columns to every metric table, matched by query text
    and labels, and a `Previous` column to node attribute tables. Before it
    matches query text, it replaces run-specific parts: the PVC name and a
-   seconds-based range window such as `[918s]`. In the fio summary, each
-   metric cell shows `value (previous, change %)`, matched by test and
-   direction. Rows that only
+   range window sized to the run, such as `[918s]` or `[1m25s]`. A window with
+   zero seconds, such as `[5m0s]`, is a suite parameter and must match exactly.
+   In the fio and etcd benchmark
+   summaries, each metric cell shows `value (previous, change %)`, matched by
+   test (and direction, for fio). Rows that only
    one run has show `not measured`. A query with no match in N-1 gets a note
    that its text changed or is new.
 3. Fill in every `<!-- ... -->` marker, then delete the marker:
@@ -253,8 +292,9 @@ Put the findings in the report's "Cluster health after the run" section.
        accurate and efficient when both sets of artifacts come from the same
        cluster. A comparison across two clusters is possible, but differences in
        hardware, node count and add-ons can add noise.
-     - If the user asks for a comparison across clusters, label it as such in
-       the report, and do not call any difference growth or a regression.
+     - A comparison across clusters is allowed if the user asks for it. Label
+       it as such in the report, and do not call any difference growth or a
+       regression.
      - Take the previous values and changes from the `Previous` and `Change`
        columns that `--previous` renders; do not compute them yourself. Name the
        N-1 artifact folder in the text. If you add your own table that combines
@@ -279,7 +319,8 @@ Put the findings in the report's "Cluster health after the run" section.
      what good and bad values look like. Do not invent thresholds it does not give.
      For `system-footprint` and `node-capacity`, also read
      [references/footprint.md](references/footprint.md). For `storage-kbench`,
-     also read [references/storage.md](references/storage.md).
+     also read [references/storage.md](references/storage.md). For
+     `etcd-benchmark`, also read [references/etcd.md](references/etcd.md).
 4. Tell the user the path of the artifact folder.
 
 Do not edit the script's tables by hand. If they are wrong, fix
