@@ -37,6 +37,17 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("etcd-expose-metrics", failures)
         self.assertIn("| etcd-benchmark | metrics-exposed | etcd-expose-metrics is not enabled |", self.out)
 
+    def test_table_of_contents(self):
+        toc = self.out.split("## Contents")[1].split("## Summary")[0]
+        self.assertIn("- [Summary](#summary)", toc)
+        self.assertIn("- [Cluster health after the run](#cluster-health-after-the-run)", toc)
+        self.assertNotIn("[Contents]", toc)
+        self.assertNotIn("$toc", self.out)
+
+    def test_toc_anchors(self):
+        md = "## A b\n### x.y\n```\n## not a heading\n```\n### x.y\n"
+        self.assertEqual(rr.render_toc(md), "- [A b](#a-b)\n  - [x.y](#xy)\n  - [x.y](#xy-1)")
+
     def test_case_details(self):
         self.assertIn("Result: PASS | Duration: 1m05s", self.out)
         self.assertIn("Result: SKIP | Duration: -", self.out)
@@ -154,12 +165,59 @@ class CompareTest(unittest.TestCase):
         out = rr.render(FOOTPRINT, "lab", rr.DEFAULT_TEMPLATE.read_text(), NOW)
         self.assertNotIn("Previous", out)
         self.assertNotIn("$comparison", out)
-        self.assertIn("| lab | 2026-11-30T13:00:00Z | r1 |\n\n## Summary", out)
+        self.assertIn("| lab | 2026-11-30T13:00:00Z | r1 |\n\n## Contents", out)
+
+    def test_run_specific_query_parts_match(self):
+        old = "min(min_over_time(longhorn_volume_state{pvc='kbench-a', state='attached'}[918s]))"
+        new = "min(min_over_time(longhorn_volume_state{pvc='kbench-b', state='attached'}[923s]))"
+        self.assertEqual(rr.query_key(old), rr.query_key(new))
+        self.assertNotEqual(rr.query_key("rate(x[5m])"), rr.query_key("rate(x[10m])"))
 
     def test_signed(self):
         self.assertEqual(rr.signed(-0.0001, 3), "0.000")
         self.assertEqual(rr.signed(0.25, 2), "+0.25")
         self.assertEqual(rr.signed(-0.25, 2), "-0.25")
+
+
+def fio_job(name, rw, iops, bw_bytes, mean_ns, p99_ns):
+    idle = {"total_ios": 0}
+    busy = {"total_ios": 10, "iops": iops, "bw_bytes": bw_bytes, "lat_ns": {"mean": mean_ns},
+            "clat_ns": {"percentile": {"99.000000": p99_ns}}}
+    return {"jobname": name, "job options": {"bs": "4K", "iodepth": "32", "numjobs": "4"},
+            "read": busy if rw == "read" else idle, "write": busy if rw == "write" else idle}
+
+
+class FioTest(unittest.TestCase):
+    """storage-kbench: one fio summary table per case, above the raw stdout."""
+
+    def setUp(self):
+        fio = lambda job: {"fio version": "fio-3.42", "jobs": [job], "disk_util": [{"name": "sdd", "util": 99.94}]}
+        case = {"CaseName": "kbench pod pvc", "State": "PASS", "CmdResults": [
+            {"Cmd": "cat read.json", "Stdout": fio(fio_job("rand-read-iops", "read", 16868.4, 69093429, 7585920, 20578304))},
+            {"Cmd": "cat write.json", "Stdout": fio(fio_job("rand-write-lat", "write", 2391.2, 9793536, 416130, 1122304))},
+            {"Cmd": "echo hi", "Stdout": "not fio"},
+        ]}
+        self.case = case
+        self.out = rr.render_case(case)
+
+    def test_one_row_per_busy_direction(self):
+        self.assertEqual(self.out.count("**fio summary**"), 1)
+        self.assertIn("| rand-read-iops | read | 4K / 32 / 4 | 16868 | 65.89 MiB/s | 7.59 ms | 20.58 ms | sdd 99.9% |", self.out)
+        self.assertIn("| rand-write-lat | write | 4K / 32 / 4 | 2391 | 9.34 MiB/s | 0.42 ms | 1.12 ms | sdd 99.9% |", self.out)
+        self.assertNotIn("| rand-read-iops | write |", self.out)
+
+    def test_summary_before_raw_output(self):
+        self.assertLess(self.out.index("**fio summary**"), self.out.index("<details><summary>stdout"))
+
+    def test_compare_with_previous(self):
+        prev = {("rand-read-iops", "read"): ["rand-read-iops", "read", "-", 20000.0, 50.0, 10.0, None, "-"]}
+        out = rr.render_fio(self.case["CmdResults"], prev)
+        self.assertIn("| 16868 (20000, -15.66%) | 65.89 MiB/s (50.00 MiB/s, +31.79%) | 7.59 ms (10.00 ms, -24.14%) | 20.58 ms (not measured) |", out)
+        self.assertIn("| 2391 (not measured) |", out)
+        self.assertIn("Metric cells: value in this run (previous run, change).", out)
+
+    def test_no_fio_no_table(self):
+        self.assertEqual(rr.render_fio([{"Stdout": "plain"}, {"Stdout": {"jobs": []}}]), "")
 
 
 if __name__ == "__main__":

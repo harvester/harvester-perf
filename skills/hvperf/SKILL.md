@@ -84,7 +84,7 @@ If the test namespace is still `Terminating`, wait for it to be deleted before
 the next run:
 
 ```bash
-kubectl wait --for=delete ns/harvester-perf-system --timeout=180s
+kubectl wait --for=delete ns/harvester-perf-system --timeout=300s
 ```
 
 If the wait times out, stop and tell the user. Do not delete the namespace or
@@ -136,9 +136,34 @@ hvperf run <suites> -o json > "$out/hvperf-<cluster>-<UTC>.json" \
   works with the default namespace; a custom `-n` namespace is never cleaned up.
   Tell the user they must delete it themselves.
 
+#### Cancel a run
+
+Cancel a run only when the user asks. Then:
+
+1. Stop the `hvperf run` process (for example, stop the background task, or
+   send it SIGINT or SIGTERM). Do not delete test resources yourself; `hvperf`
+   cleans up the test namespace when it stops. With `--keep-alive` or a custom
+   `-n` namespace it does not; tell the user they must delete it themselves. The run's JSON still gets
+   written, and its cases show `ERROR` (e.g. `job not completed: timed out
+   waiting for the condition`). That is the cancel, not a cluster fault.
+2. Wait for the test namespace to be deleted, with the `kubectl wait` command
+   in step 2. If the wait times out, stop and tell the user.
+3. Do the step 4 health checks, including the restart check.
+
+Keep the artifact folder of the cancelled run, and do not render a report for
+it unless the user asks. Do not use it as the N-1 run in a comparison.
+
 ### 4. Check cluster health after the run
 
-Re-run the step 2 checks. You are not responsible for fixing the cluster, but you
+First wait for the test namespace to be deleted. Until it is deleted, its
+helper pods show as `Terminating` and the pod health check reports them:
+
+```bash
+kubectl wait --for=delete ns/harvester-perf-system --timeout=300s
+```
+
+If the wait times out, stop and tell the user, as in step 2. Then re-run the
+step 2 checks. You are not responsible for fixing the cluster, but you
 **must** tell the user about any control-plane or system pod that is not Ready,
 is in `CrashLoopBackOff`, or has restarted during the run
 (`kubectl get pods -A --sort-by='.status.containerStatuses[0].restartCount'`).
@@ -148,7 +173,11 @@ Put the findings in the report's "Cluster health after the run" section.
 
 1. Get the cluster name:
    `kubectl config view --minify -o jsonpath='{.clusters[0].name}'`.
-2. Render the skeleton. It builds the summary, failures and per-case tables:
+2. Render the skeleton. It builds the summary, failures and per-case tables.
+   Paths in this skill (`scripts/`, `references/`, `assets/`) are relative to
+   the skill base directory, not to the working directory. Artifact folders are
+   in the working directory, so use the script's absolute path, for example
+   `python3 <skill base dir>/scripts/render_report.py ...`:
 
    ```bash
    python3 scripts/render_report.py "$out/hvperf-<cluster>-<UTC>.json" --cluster <cluster> \
@@ -158,11 +187,17 @@ Put the findings in the report's "Cluster health after the run" section.
    Name both files `hvperf-<cluster>-<YYYYMMDDTHHMMSSZ>` (UTC, no colons), and
    keep both in the artifact folder from step 3.
 
+   The script adds a **Contents** section after the header, with links to
+   every `##` and `###` heading it renders. Do not add, remove or rename
+   headings when you fill in the report, or the links break.
+
    For CPU and memory queries, the script already converts values to cores and
    GiB. It adds a **Total** row per node to per-namespace queries, and a
    `% of allocatable` column when the run includes `kube_node_status_allocatable`.
-   Quote those figures; do not recompute them from the raw JSON. Other metrics
-   stay raw.
+   For `storage-kbench`, it adds a fio summary table to each case with fio
+   output: IOPS, bandwidth, mean and p99 latency, and disk utilisation per
+   test. Quote those figures; do not recompute them from the raw JSON. Other
+   metrics stay raw.
 
    `--previous` is optional. Leave it out when there is no N-1 run in this
    conversation, or when the user does not want a comparison; the report then
@@ -177,7 +212,11 @@ Put the findings in the report's "Cluster health after the run" section.
 
    The script then names the N-1 folder in the report header. It adds
    `Previous` and `Change` columns to every metric table, matched by query text
-   and labels, and a `Previous` column to node attribute tables. Rows that only
+   and labels, and a `Previous` column to node attribute tables. Before it
+   matches query text, it replaces run-specific parts: the PVC name and a
+   seconds-based range window such as `[918s]`. In the fio summary, each
+   metric cell shows `value (previous, change %)`, matched by test and
+   direction. Rows that only
    one run has show `not measured`. A query with no match in N-1 gets a note
    that its text changed or is new.
 3. Fill in every `<!-- ... -->` marker, then delete the marker:
@@ -239,7 +278,8 @@ Put the findings in the report's "Cluster health after the run" section.
    - Interpret with [references/METRICS.md](references/METRICS.md). It explains each metric and
      what good and bad values look like. Do not invent thresholds it does not give.
      For `system-footprint` and `node-capacity`, also read
-     [references/footprint.md](references/footprint.md).
+     [references/footprint.md](references/footprint.md). For `storage-kbench`,
+     also read [references/storage.md](references/storage.md).
 4. Tell the user the path of the artifact folder.
 
 Do not edit the script's tables by hand. If they are wrong, fix
@@ -282,7 +322,13 @@ here, read its `description` and ask the user how to check it.
 
 ## Gotchas
 
-- `storage-kbench` can take about 12 minutes.
+- `storage-kbench` takes about 12 to 20 minutes. With `Mode=full`, fio runs 6
+  tests, and each one has a 60 s ramp and a 60 s run, so the fio time is
+  always about 12 minutes. The rest of the time depends on `TestSize` (default
+  `30G`): kbench writes a file of that size before the tests start, so the run
+  takes longer with a larger `TestSize` or a slower disk. A run on one node
+  with a virtual disk took 15m23s with the default `TestSize`. Give the user a
+  range, not a single figure.
 - Exclusive suites (`density`, `etcd-benchmark`, `network-benchmark`,
   `storage-kbench`) stress the cluster. Never run them together, and never
   without confirmation.

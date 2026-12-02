@@ -233,6 +233,63 @@ def render_samples(metric, alloc=None, previous=None, compare=False):
     return table(headers, rows) + note
 
 
+def fio_rows(stdout):
+    """Return one [test, rw, IOPS, MiB/s, mean ms, p99 ms, disk util] row per
+    job direction that did I/O, from fio `--output-format=json` (kbench), or
+    [] if stdout is not fio JSON."""
+    if not isinstance(stdout, dict) or "fio version" not in stdout:
+        return []
+    util = ", ".join(f"{d.get('name')} {d.get('util', 0):.1f}%" for d in stdout.get("disk_util") or []) or "-"
+    rows = []
+    for job in stdout.get("jobs") or []:
+        opts = job.get("job options") or {}
+        shape = f"{opts.get('bs', '-')} / {opts.get('iodepth', '-')} / {opts.get('numjobs', '-')}"
+        for rw in ("read", "write", "trim"):
+            x = job.get(rw) or {}
+            if not x.get("total_ios"):
+                continue
+            p99 = ((x.get("clat_ns") or {}).get("percentile") or {}).get("99.000000")
+            rows.append([job.get("jobname", "-"), rw, shape, x.get("iops", 0), x.get("bw_bytes", 0) / 2 ** 20,
+                         (x.get("lat_ns") or {}).get("mean", 0) / 1e6, None if p99 is None else p99 / 1e6, util])
+    return rows
+
+
+def fio_index(cmds):
+    """Map (test, direction) to its fio row, for comparison with another run."""
+    return {(r[0], r[1]): r for c in cmds for r in fio_rows(c.get("Stdout"))}
+
+
+def render_fio(cmds, previous=None):
+    """One summary table for all fio outputs in a case, or "" if there are none.
+    previous: fio_index() of the previous run's case; each metric cell then
+    shows "value (previous, change %)"."""
+    rows = [r for c in cmds for r in fio_rows(c.get("Stdout"))]
+    if not rows:
+        return ""
+    # Column precision per places(); IOPS is a count, so no decimals.
+    fmt = {i: places([r[i] for r in rows if r[i] is not None]) for i in (4, 5, 6)}
+    fmt[3] = 0
+    units = {3: "", 4: " MiB/s", 5: " ms", 6: " ms"}
+
+    def metric(r, i):
+        if r[i] is None:
+            return "-"
+        text = f"{r[i]:.{fmt[i]}f}{units[i]}"
+        if previous is None:
+            return text
+        old = (previous.get((r[0], r[1])) or [None] * 8)[i]
+        if old is None:
+            return f"{text} ({NOT_MEASURED})"
+        change = f", {signed(100 * (r[i] - old) / old, 2)}%" if old else ""
+        return f"{text} ({old:.{fmt[i]}f}{units[i]}{change})"
+
+    out = [[r[0], r[1], r[2]] + [metric(r, i) for i in (3, 4, 5, 6)] + [r[7]] for r in rows]
+    note = "" if previous is None else "\n\nMetric cells: value in this run (previous run, change)."
+    return "\n**fio summary**\n\n" + table(
+        ["Test", "Direction", "Block size / iodepth / jobs", "IOPS", "Bandwidth", "Mean latency",
+         "p99 completion latency", "Disk util"], out) + note
+
+
 def render_case(case, alloc=None, previous=None):
     """previous maps query text to the same case's metric in the previous run,
     or is None when there is no comparison."""
@@ -253,9 +310,12 @@ def render_case(case, alloc=None, previous=None):
         parts.append(f"\n**{k.get('Resource')}/{k.get('Subject')}**\n\n" + table(headers, data))
     for m in case.get("MetricResults") or []:
         parts.append(f"\nQuery: `{m.get('Query')}`\n\n" + render_samples(
-            m, alloc, (previous or {}).get(m.get("Query")), previous is not None))
+            m, alloc, (previous or {}).get(query_key(m.get("Query"))), previous is not None))
         for w in m.get("Warnings") or []:
             parts.append(f"\n> Warning: {w}")
+    fio = render_fio(case.get("CmdResults") or [], None if previous is None else previous.get("fio", {}))
+    if fio:
+        parts.append(fio)
     for c in case.get("CmdResults") or []:
         stdout = c.get("Stdout")
         body = json.dumps(stdout, indent=2) if isinstance(stdout, (dict, list)) else str(stdout or "")
@@ -289,24 +349,63 @@ def render_suites(results, alloc=None, previous=None):
     return "\n\n".join(sections)
 
 
+# Parts of a query that hvperf derives from the run itself: the PVC it created
+# and a range window sized to the run's duration, e.g. [918s].
+RUN_SPECIFIC = [(re.compile(r"\bpvc=(['\"])[^'\"]*\1"), "pvc=<run>"), (re.compile(r"\[\d+s\]"), "[<run>]")]
+
+
+def query_key(query):
+    """Query text with run-specific parts replaced, so the same query matches
+    across runs. Windows like [5m] are suite parameters and stay as they are."""
+    for rx, repl in RUN_SPECIFIC:
+        query = rx.sub(repl, query or "")
+    return query
+
+
 def index_previous(results):
-    """Map (suite, case) to {query text or ("k8s", resource, subject): result}."""
+    """Map (suite, case) to {query_key(query) or ("k8s", resource, subject)
+    or "fio": result}."""
     out = {}
     for suite in results:
         for case in suite.get("Results") or []:
             entry = out.setdefault((suite["Name"], case["CaseName"]), {})
             for m in case.get("MetricResults") or []:
-                entry[m.get("Query")] = m
+                entry[query_key(m.get("Query"))] = m
             for k in case.get("K8sResourceResults") or []:
                 entry[("k8s", k.get("Resource"), k.get("Subject"))] = k.get("Data") or {}
+            if fio_index(case.get("CmdResults") or []):
+                entry["fio"] = fio_index(case.get("CmdResults") or [])
     return out
+
+
+def anchor(heading, seen):
+    """GitHub's anchor for a heading: lower case, punctuation dropped, spaces
+    to hyphens, and -1, -2, ... for repeats."""
+    slug = re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+    n = seen.get(slug, 0)
+    seen[slug] = n + 1
+    return f"{slug}-{n}" if n else slug
+
+
+def render_toc(markdown):
+    """Bulleted links to every ## and ### heading outside code fences, except
+    the Contents heading itself."""
+    lines, seen, fenced = [], {}, False
+    for line in markdown.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        m = None if fenced else re.match(r"(#{2,3}) (.+)", line)
+        if m and m.group(2).strip() != "Contents":
+            indent = "  " * (len(m.group(1)) - 2)
+            lines.append(f"{indent}- [{m.group(2).strip()}](#{anchor(m.group(2), seen)})")
+    return "\n".join(lines)
 
 
 def render(results, cluster, template, now=None, previous=None, previous_name=None):
     """previous: the previous run's results, to add Previous and Change columns."""
     now = now or datetime.now(timezone.utc)
     run_ids = sorted({s.get("RunID", "") for s in results if s.get("RunID")})
-    return string.Template(template).safe_substitute(
+    body = string.Template(template).safe_substitute(
         cluster=cluster,
         timestamp=now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         run_id=", ".join(run_ids) or "-",
@@ -317,7 +416,9 @@ def render(results, cluster, template, now=None, previous=None, previous_name=No
         comparison="" if previous is None else
         f"Compared with the previous run: `{previous_name or '-'}` (Run ID "
         f"{', '.join(sorted({s.get('RunID', '') for s in previous if s.get('RunID')})) or '-'}).\n\n",
+        toc="$toc",
     )
+    return body.replace("$toc", render_toc(body), 1)
 
 
 def main():
