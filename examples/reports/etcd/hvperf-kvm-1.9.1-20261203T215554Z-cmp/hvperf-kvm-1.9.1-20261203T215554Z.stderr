@@ -1,0 +1,7 @@
+[1/1] etcd-benchmark: running... (id=20261203145554)
+[K[etcd-benchmark] etcd healthcheck: running...[K[etcd-benchmark] etcd healthcheck: ✓ (126ms)
+[K[etcd-benchmark] etcd benchmark (serial): running...[K[etcd-benchmark] etcd benchmark (serial): ✓ (2.909s)
+[K[etcd-benchmark] etcd benchmark (concurrent): running...[K[etcd-benchmark] etcd benchmark (concurrent): ✓ (2.679s)
+[K[etcd-benchmark] etcd check perf: running...[K[etcd-benchmark] etcd check perf: ✗ (1m1.972s)
+[K[etcd-benchmark] etcd monitoring (promql): running...[K[etcd-benchmark] etcd monitoring (promql): ✓ (21ms)
+[1/1] etcd-benchmark: finished (2m18.626541371s)

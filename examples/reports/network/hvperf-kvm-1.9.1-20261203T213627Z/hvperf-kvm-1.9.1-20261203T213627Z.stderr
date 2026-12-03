@@ -1,0 +1,9 @@
+[1/1] network-benchmark: running... (id=20261203143628)
+[K[network-benchmark] netperf TCP_STREAM: running...[K[network-benchmark] netperf TCP_STREAM: ✓ (13.555s)
+[K[network-benchmark] netperf TCP_CRR: running...[K[network-benchmark] netperf TCP_CRR: ✓ (15.5s)
+[K[network-benchmark] netperf TCP_RR: running...[K[network-benchmark] netperf TCP_RR: ✓ (13.551s)
+[K[network-benchmark] netperf UDP_STREAM: running...[K[network-benchmark] netperf UDP_STREAM: ✓ (13.475s)
+[K[network-benchmark] netperf UDP_RR: running...[K[network-benchmark] netperf UDP_RR: ✓ (13.57s)
+[K[network-benchmark] iperf3 TCP_STREAM: running...[K[network-benchmark] iperf3 TCP_STREAM: ✓ (11.581s)
+[K[network-benchmark] iperf3 UDP_STREAM: running...[K[network-benchmark] iperf3 UDP_STREAM: ✓ (11.464s)
+[1/1] network-benchmark: finished (1m32.716576065s)

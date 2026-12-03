@@ -1,10 +1,0 @@
-[1/2] system-footprint: running... (id=20261201152738)
-[K[system-footprint] per-namespace resource usage: running...[K[system-footprint] per-namespace resource usage: ✓ (11ms)
-[K[system-footprint] per-namespace resource requests: running...[K[system-footprint] per-namespace resource requests: ✓ (8ms)
-[K[system-footprint] host memory: running...[K[system-footprint] host memory: ✓ (14ms)
-[K[system-footprint] node allocatable resources: running...[K[system-footprint] node allocatable resources: ✓ (7ms)
-[1/2] system-footprint: finished (43.921733ms)
-[2/2] node-capacity: running... (id=20261201152738)
-[K[node-capacity] node os info: running...[K[node-capacity] node os info: ✓ (10ms)
-[K[node-capacity] node disk info: running...[K[node-capacity] node disk info: ✓ (30.059s)
-[2/2] node-capacity: finished (30.080721258s)
