@@ -11,7 +11,7 @@ global:
   longhornNamespace: longhorn-system
   monitoringAddonName: rancher-monitoring
   monitoringNamespace: cattle-monitoring-system
-  monitoringRangeDuration: 5m0s
+  monitoringPodMonitorScrapeInterval: 10s
   monitoringWaitPodMonitorTimeout: 10m0s
   namespaceReadyTimeout: 5m0s
   outputFormat: json

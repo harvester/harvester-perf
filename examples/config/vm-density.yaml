@@ -1,0 +1,27 @@
+global:
+  etcdNamespace: kube-system
+  etcdReadyTimeout: 5m0s
+  jobActiveDeadline: 1h0m0s
+  jobPodImageName: registry.suse.com/bci/bci-base
+  jobPodImageTag: "15.7"
+  jobPodNode: ""
+  jobPodReadyTimeout: 1h0m0s
+  jobPodTTLAfterFinished: 5m0s
+  jobSuspend: false
+  longhornNamespace: longhorn-system
+  monitoringAddonName: rancher-monitoring
+  monitoringNamespace: cattle-monitoring-system
+  monitoringPodMonitorScrapeInterval: 10s
+  monitoringWaitPodMonitorTimeout: 10m0s
+  namespaceReadyTimeout: 5m0s
+  outputFormat: json
+vm-density:
+  batchSize: 10
+  batchWaitTimeout: 5m0s
+  maxVMs: 100
+  vmi:
+    containerDisk: quay.io/kubevirt/cirros-container-disk-demo:latest
+    limitCPU: "200m"
+    limitMemory: "120Mi"
+    requestCPU: 10m
+    requestMemory: 90Mi

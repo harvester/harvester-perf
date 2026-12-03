@@ -1,6 +1,6 @@
 ---
 name: hvperf
-description: Run hvperf performance benchmarks against a Harvester cluster and turn the results into a markdown report. Use when the user wants to assess Harvester's system footprint, node capacity, VM density, or etcd/storage/network latency, throughput and bandwidth, or asks whether a cluster can support their workloads, or has `hvperf run` JSON output to report on.
+description: Run hvperf performance benchmarks against a Harvester cluster and turn the results into a markdown report. Use when the user wants to assess Harvester's system footprint, node capacity, virtual machine (VM) density, maximum number of virtual machines, or etcd/storage/network latency, throughput and bandwidth, or asks whether a cluster can support their workloads, or has `hvperf run` JSON output to report on.
 license: Apache-2.0
 ---
 
@@ -326,7 +326,8 @@ diff <(grep -E "$sys" "$out/restarts-before.txt") <(kubectl get pods -A --no-hea
      For `system-footprint` and `node-capacity`, also read
      [references/footprint.md](references/footprint.md). For `storage-kbench`,
      also read [references/storage.md](references/storage.md). For
-     `etcd-benchmark`, also read [references/etcd.md](references/etcd.md).
+     `etcd-benchmark`, also read [references/etcd.md](references/etcd.md). For
+     `vm-density`, also read [references/vm-density.md](references/vm-density.md).
 4. Tell the user the path of the artifact folder.
 
 Do not edit the script's tables by hand. If they are wrong, fix
