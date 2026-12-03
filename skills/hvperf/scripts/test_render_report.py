@@ -185,6 +185,15 @@ class CompareTest(unittest.TestCase):
                 self.assertNotEqual(rr.query_key(f"rate(x{a})"), rr.query_key(f"rate(x{b})"))
         self.assertEqual(rr.query_key("rate(x[5m0s])"), "rate(x[5m0s])")
 
+    def test_subquery_windows(self):
+        # run-sized range matches; the resolution and zero-second ranges stay distinct
+        key = lambda w: rr.query_key(f"avg_over_time((sum(x))[{w}])")
+        self.assertEqual(key("330s:30s"), key("334s:30s"))
+        self.assertEqual(key("1m25s:30s"), key("5m34s:30s"))
+        self.assertNotEqual(key("330s:30s"), key("330s:1m"))
+        self.assertEqual(key("5m0s:30s"), "avg_over_time((sum(x))[5m0s:30s])")
+        self.assertEqual(key("5m:30s"), "avg_over_time((sum(x))[5m:30s])")
+
     def test_signed(self):
         self.assertEqual(rr.signed(-0.0001, 3), "0.000")
         self.assertEqual(rr.signed(0.25, 2), "+0.25")

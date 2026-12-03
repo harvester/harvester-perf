@@ -500,9 +500,11 @@ def render_suites(results, alloc=None, previous=None):
 # duration format, [1m25s]. A window with zero seconds, such as [5m0s] or [5m],
 # is a suite parameter and stays as it is. A run-sized window that happens to
 # be a whole minute is then not matched, which only drops one comparison.
+# In a subquery such as [334s:30s], only the range is run-sized; the
+# resolution after the colon is a suite parameter and stays.
 RUN_SPECIFIC = [
     (re.compile(r"\bpvc=(['\"])[^'\"]*\1"), "pvc=<run>"),
-    (re.compile(r"\[(?:\d+h)?(?:\d+m)?(?!0s\])\d+s\]"), "[<run>]"),
+    (re.compile(r"\[(?:\d+h)?(?:\d+m)?(?!0s[\]:])\d+s(?=[\]:])"), "[<run>"),
 ]
 
 
