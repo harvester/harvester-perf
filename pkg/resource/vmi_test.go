@@ -8,6 +8,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apiresource "k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -17,7 +18,7 @@ import (
 )
 
 func TestVMIObjectUsesContainerDiskAndRunLabel(t *testing.T) {
-	u, err := vmiObject(VMI{Namespace: "ns", Name: "run-vmi-0", RunID: "run", ContainerDisk: "registry.example/cirros:1", Memory: "128Mi", CPU: "200m"})
+	u, err := vmiObject(VMI{Namespace: "ns", Name: "run-vmi-0", RunID: "run", ContainerDisk: "registry.example/cirros:1", RequestMemory: "128Mi", RequestCPU: "200m"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestCreateAndWaitVMIReturnsContextDeadline(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 			defer cancel()
-			spec := VMI{Namespace: "ns", Name: "run-vmi-0", RunID: "run", ContainerDisk: "registry/cirros:1", Memory: "128Mi", CPU: "200m"}
+			spec := VMI{Namespace: "ns", Name: "run-vmi-0", RunID: "run", ContainerDisk: "registry/cirros:1", RequestMemory: "128Mi", RequestCPU: "200m"}
 			err := CreateVMIs(ctx, client, []VMI{spec}, 0)
 			if err == nil {
 				err = WaitRunning(ctx, client, "ns", RunLabel+"=run", []string{spec.Name})
@@ -151,5 +152,73 @@ func TestWaitRunningSeparatesFailures(t *testing.T) {
 				t.Fatalf("err=%v, want cancellation", err)
 			}
 		})
+	}
+}
+
+func TestVMIObjectResources(t *testing.T) {
+	testCases := []struct {
+		name       string
+		limitCPU   string
+		limitMem   string
+		wantLimits map[string]string
+		wantErr    bool
+	}{
+		{name: "both limits", limitCPU: "200m", limitMem: "128Mi", wantLimits: map[string]string{"cpu": "200m", "memory": "128Mi"}},
+		{name: "memory limit only", limitMem: "128Mi", wantLimits: map[string]string{"memory": "128Mi"}},
+		{name: "cpu limit only", limitCPU: "200m", wantLimits: map[string]string{"cpu": "200m"}},
+		{name: "no limits", wantLimits: map[string]string{}},
+		{name: "invalid cpu limit", limitCPU: "abc", wantErr: true},
+		{name: "invalid memory limit", limitMem: "abc", wantErr: true},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			u, err := vmiObject(VMI{Namespace: "ns", Name: "run-vmi-0", RunID: "run", ContainerDisk: "img", RequestCPU: "100m", RequestMemory: "90Mi", LimitCPU: tc.limitCPU, LimitMemory: tc.limitMem})
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("vmiObject() error = nil, want error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			limits, _, err := unstructured.NestedStringMap(u.Object, "spec", "domain", "resources", "limits")
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertQuantities(t, "limits", limits, tc.wantLimits)
+
+			requests, _, err := unstructured.NestedStringMap(u.Object, "spec", "domain", "resources", "requests")
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertQuantities(t, "requests", requests, map[string]string{"cpu": "100m", "memory": "90Mi"})
+
+			autoattach, found, err := unstructured.NestedBool(u.Object, "spec", "domain", "devices", "autoattachGraphicsDevice")
+			if err != nil || !found || autoattach {
+				t.Fatalf("autoattachGraphicsDevice = %v (found=%v, err=%v), want false", autoattach, found, err)
+			}
+		})
+	}
+}
+
+func assertQuantities(t *testing.T, field string, got, want map[string]string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("%s = %v, want %v", field, got, want)
+	}
+	for k, w := range want {
+		g, ok := got[k]
+		if !ok {
+			t.Fatalf("%s missing %q: %v", field, k, got)
+		}
+		gq, err := apiresource.ParseQuantity(g)
+		if err != nil {
+			t.Fatalf("%s.%s = %q: %v", field, k, g, err)
+		}
+		if gq.Cmp(apiresource.MustParse(w)) != 0 {
+			t.Errorf("%s.%s = %s, want %s", field, k, g, w)
+		}
 	}
 }

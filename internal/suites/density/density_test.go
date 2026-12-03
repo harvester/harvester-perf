@@ -26,7 +26,7 @@ import (
 )
 
 func TestOptionsValidate(t *testing.T) {
-	o := Options{BatchSize: 1, BatchWaitTimeout: time.Minute, VMI: resource.VMI{ContainerDisk: "img", Memory: "64Mi", CPU: "100m"}}
+	o := Options{BatchSize: 1, BatchWaitTimeout: time.Minute, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
 	if err := o.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestRunEReturnsNamespaceSetupError(t *testing.T) {
 func TestCreateVMIsInBatchesStopsOnFailure(t *testing.T) {
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{resource.VMIGVR: "VirtualMachineInstanceList", corev1.SchemeGroupVersion.WithResource("pods"): "PodList"})
 	s := &DensitySuite{Clients: &suites.Clients{DynClientSet: dyn, K8sClientSet: healthyClient()}}
-	o := Options{BatchSize: 2, BatchWaitTimeout: 100 * time.Millisecond, VMI: resource.VMI{ContainerDisk: "img", Memory: "64Mi", CPU: "100m"}}
+	o := Options{BatchSize: 2, BatchWaitTimeout: 100 * time.Millisecond, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
 	max, capacityStop, runErr := s.createVMIsInBatches(context.Background(), o, "ns", "run", "kube-system")
 	if !errors.Is(capacityStop, context.DeadlineExceeded) || runErr != nil || max != 0 {
 		t.Fatalf("ramp must stop on batch timeout: max=%d, capacityStop=%v, runErr=%v", max, capacityStop, runErr)
@@ -111,7 +111,7 @@ func TestCapacityIncludesSchedulingError(t *testing.T) {
 		return false, nil, nil
 	})
 	s := &DensitySuite{Clients: &suites.Clients{DynClientSet: dyn, K8sClientSet: healthyClient()}}
-	o := Options{BatchSize: 2, BatchWaitTimeout: 100 * time.Millisecond, VMI: resource.VMI{ContainerDisk: "img", Memory: "64Mi", CPU: "100m"}}
+	o := Options{BatchSize: 2, BatchWaitTimeout: 100 * time.Millisecond, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
 	result, capacity := s.createVMIsUntilFailure(context.Background(), o, "ns", "run", "kube-system")
 	if !strings.Contains(capacity.Err, "Insufficient memory") || capacity.Max != 0 || result.State != suites.CaseResultStatePassed {
 		t.Fatalf("capacity = %+v, state = %s", capacity, result.State)
@@ -159,7 +159,7 @@ func TestBatchCapacityOnlyAdvancesAfterFullHealthyBatch(t *testing.T) {
 				return false, nil, nil
 			})
 			s := &DensitySuite{Clients: &suites.Clients{DynClientSet: dyn, K8sClientSet: k8s}}
-			o := Options{BatchSize: 2, MaxVMs: 7, BatchWaitTimeout: time.Second, VMI: resource.VMI{ContainerDisk: "img", Memory: "64Mi", CPU: "100m"}}
+			o := Options{BatchSize: 2, MaxVMs: 7, BatchWaitTimeout: time.Second, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
 			result, capacity := s.createVMIsUntilFailure(context.Background(), o, "ns", "run", "kube-system")
 			want := 4
 			if failure == "none" {
@@ -210,7 +210,7 @@ func TestRampExecutionErrorsFailCase(t *testing.T) {
 			apiErr := errors.New(wantErr)
 			switch failure {
 			case "invalid-vmi":
-				o.VMI.CPU = "invalid"
+				o.VMI.RequestCPU = "invalid"
 				wantErr = "cpu:"
 			case "failed-vmi":
 				wantErr = "failed"

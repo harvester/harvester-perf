@@ -45,7 +45,7 @@ etcd:
 density:
   maxVMs: 5
   vmi:
-    cpu: 200m
+    requestCPU: 200m
 `,
 			want: map[string]suites.Options{
 				"kbench": {
@@ -58,7 +58,7 @@ density:
 				},
 				"density": {
 					"maxVMs": 5,
-					"vmi":    suites.Options{"cpu": "200m"},
+					"vmi":    suites.Options{"requestCPU": "200m"},
 				},
 			},
 		},

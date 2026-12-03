@@ -34,8 +34,10 @@ type VMI struct {
 	Name          string `yaml:"-"`
 	RunID         string `yaml:"-"`
 	ContainerDisk string `yaml:"containerDisk"`
-	Memory        string `yaml:"memory"`
-	CPU           string `yaml:"cpu"`
+	LimitCPU      string `yaml:"limitCPU"`
+	LimitMemory   string `yaml:"limitMemory"`
+	RequestCPU    string `yaml:"requestCPU"`
+	RequestMemory string `yaml:"requestMemory"`
 }
 
 // CreateVMIs creates VMIs with rate control.
@@ -193,11 +195,11 @@ func vmiSchedulingError(ctx context.Context, client dynamic.Interface, namespace
 }
 
 func vmiObject(vmi VMI) (*unstructured.Unstructured, error) {
-	memory, err := resource.ParseQuantity(vmi.Memory)
+	requestMemory, err := resource.ParseQuantity(vmi.RequestMemory)
 	if err != nil {
 		return nil, fmt.Errorf("memory: %w", err)
 	}
-	cpu, err := resource.ParseQuantity(vmi.CPU)
+	requestCPU, err := resource.ParseQuantity(vmi.RequestCPU)
 	if err != nil {
 		return nil, fmt.Errorf("cpu: %w", err)
 	}
@@ -206,12 +208,51 @@ func vmiObject(vmi VMI) (*unstructured.Unstructured, error) {
 		ObjectMeta: metav1.ObjectMeta{Namespace: vmi.Namespace, Name: vmi.Name, Labels: map[string]string{RunLabel: vmi.RunID}},
 		Spec: kubevirtv1.VirtualMachineInstanceSpec{
 			Domain: kubevirtv1.DomainSpec{
-				Resources: kubevirtv1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceMemory: memory, corev1.ResourceCPU: cpu}, Limits: corev1.ResourceList{corev1.ResourceMemory: memory, corev1.ResourceCPU: cpu}},
-				Devices:   kubevirtv1.Devices{Disks: []kubevirtv1.Disk{{Name: "rootdisk", DiskDevice: kubevirtv1.DiskDevice{Disk: &kubevirtv1.DiskTarget{Bus: kubevirtv1.DiskBusVirtio}}}}},
+				Resources: kubevirtv1.ResourceRequirements{
+					Requests: corev1.ResourceList{
+						corev1.ResourceMemory: requestMemory,
+						corev1.ResourceCPU:    requestCPU,
+					},
+				},
+				Devices: kubevirtv1.Devices{
+					AutoattachGraphicsDevice: new(false),
+					Disks: []kubevirtv1.Disk{
+						{
+							Name: "rootdisk",
+							DiskDevice: kubevirtv1.DiskDevice{
+								Disk: &kubevirtv1.DiskTarget{
+									Bus: kubevirtv1.DiskBusVirtio,
+								},
+							},
+						},
+					},
+				},
 			},
 			Volumes: []kubevirtv1.Volume{{Name: "rootdisk", VolumeSource: kubevirtv1.VolumeSource{ContainerDisk: &kubevirtv1.ContainerDiskSource{Image: vmi.ContainerDisk, ImagePullPolicy: corev1.PullIfNotPresent}}}},
 		},
 	}
+
+	if vmi.LimitMemory != "" {
+		limitMemory, err := resource.ParseQuantity(vmi.LimitMemory)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse limit memory: %w", err)
+		}
+		if obj.Spec.Domain.Resources.Limits == nil {
+			obj.Spec.Domain.Resources.Limits = corev1.ResourceList{}
+		}
+		obj.Spec.Domain.Resources.Limits[corev1.ResourceMemory] = limitMemory
+	}
+	if vmi.LimitCPU != "" {
+		limitCPU, err := resource.ParseQuantity(vmi.LimitCPU)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse limit cpu: %w", err)
+		}
+		if obj.Spec.Domain.Resources.Limits == nil {
+			obj.Spec.Domain.Resources.Limits = corev1.ResourceList{}
+		}
+		obj.Spec.Domain.Resources.Limits[corev1.ResourceCPU] = limitCPU
+	}
+
 	data, err := json.Marshal(obj)
 	if err != nil {
 		return nil, fmt.Errorf("marshal VMI %s: %w", vmi.Name, err)

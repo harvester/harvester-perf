@@ -162,7 +162,7 @@ func ToSuiteParams(opts any) ([]*SuiteParam, error) {
 		}
 		params = append(params, &SuiteParam{
 			Key:   field.Name,
-			Value: fmt.Sprintf("%v", val.Field(i)),
+			Value: fmt.Sprintf("%+v", val.Field(i)),
 		})
 	}
 	return params, nil

@@ -92,10 +92,13 @@ func DefaultVMDensityOptions() suites.Options {
 	return suites.Options{
 		"batchSize":        10,
 		"batchWaitTimeout": 5 * time.Minute,
+		"maxVMs":           100,
 		"vmi": suites.Options{
 			"containerDisk": "quay.io/kubevirt/cirros-container-disk-demo:latest",
-			"memory":        "90Mi",
-			"cpu":           "100m",
+			"limitCPU":      "",
+			"limitMemory":   "",
+			"requestCPU":    "100m",
+			"requestMemory": "90Mi",
 		},
 	}
 }
