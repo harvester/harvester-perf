@@ -18,19 +18,20 @@ against [SUSE Harvester](https://harvesterhci.io) clusters.
   - [Setting up the tools](#setting-up-the-tools)
   - [Configuration File For Parameters Overrides](#configuration-file-for-parameters-overrides)
 - [Development](#development)
+- [Release](#release)
 - [License](#license)
 
 ## Requirements
 
-* A kubeconfig with cluster-admin on the target Harvester cluster.
-* Docker (or a compatible runtime) for running build and test targets.
-* Go 1.26+ only if you build outside the container.
-* The `rancher-monitoring` addon, only for the metrics cases; suites skip those
+- A kubeconfig with cluster-admin on the target Harvester cluster.
+- Docker (or a compatible runtime) for running build and test targets.
+- Go 1.26+ only if you build outside the container.
+- The `rancher-monitoring` addon, only for the metrics cases; suites skip those
 cases when it is not enabled.
-* For `etcd-benchmark`'s metrics cases, the RKE2 server config
+- For `etcd-benchmark`'s metrics cases, the RKE2 server config
   [`etcd-expose-metrics`](https://docs.rke2.io/reference/server_config#database)
   must be set to `true`; etcd does not expose metrics otherwise.
-* For the `storage-kbench` suite, the pod requires 4 CPUs to effectively run the
+- For the `storage-kbench` suite, the pod requires 4 CPUs to effectively run the
   benchmark. If the cluster has fewer than 4 CPUs available, the pod will not start.
 
 ## Concept
@@ -60,20 +61,13 @@ different one.
 ## Quick start
 
 ```bash
-# build ./dist/hvperf (runs the compiler inside a container, see Building)
-make go/build
-sudo ln -s `pwd`/dist/hvperf /usr/local/bin/hvperf  # optional, for convenience
-
-# install the benchmark tools (etcdctl, benchmark) into ~/.hvperf/tools
-make tools   # dev only: builds ./dist/hvperf-tools-<version>.tar.gz
+# client and cluster versions
+hvperf version
 
 hvperf tool install --tool-source ./dist/hvperf-tools-<version>.tar.gz
 
 # what can be run
 hvperf list
-
-# client and cluster versions
-hvperf version
 
 # run a single suite
 hvperf run node-capacity
@@ -104,8 +98,10 @@ The `hvperf` skill teaches an AI agent to run benchmarks in a fixed
 4. **Report:** render the results into a markdown report, with failures first
    and a plain-language reading of each result.
 
-The skill is the `skills/hvperf/` directory, in this repository or in the
-release archive. Copy it to where your agent looks for skills:
+The skill is the `skills/hvperf/` directory in this repository, or
+`hvperf-<version>/skills/hvperf/` after extracting the release archive. Copy it
+to where your agent looks for skills (paths below are relative to the repository
+or the extracted `hvperf-<version>/` directory):
 
 ```bash
 # Claude Code: for all your projects, or for one project
@@ -173,17 +169,17 @@ hvperf tool uninstall
 ```
 
 The tools tarball is published as a release asset on the `hvperf` releases
-page. For development, `make tools` builds it locally into `./dist/` (inside a
-container; honours `ETCD_VERSION`, `NETPERF_VERSION` and `IPERF3_VERSION`).
+page. For development, `make dist/tools` builds it locally into `./dist/` (inside
+a container; honours `ETCD_VERSION`, `NETPERF_VERSION` and `IPERF3_VERSION`).
 
 The archive must be a `.tar.gz` of regular files (the tool binaries); other
 entry types are skipped. Files are extracted flat into the tools directory,
 overwriting existing ones.
 
-`make tools` uses the Dockerfile to build `hvperf` and the tools that the suites
-need. The etcd tools are built from the etcd source at the version pinned in the
-Dockerfile (`ETCD_VERSION`, currently `v3.6.14`). The runtime base is
-`registry.suse.com/bci/bci-base` at `BCI_TAG` (`16.0`).
+`make dist/tools` builds only the tools tarball
+(`./dist/hvperf-tools-<version>.tar.gz`), not `hvperf`; `make go/build` builds
+`hvperf`. The etcd tools are built from the etcd source at the Makefile's
+`ETCD_VERSION` (currently `v3.7.3`).
 
 ### Configuration File For Parameters Overrides
 
@@ -217,6 +213,14 @@ the cluster. `run --config` performs the same check before starting.
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for information on building, testing and
 additional development details.
+
+## Release
+
+```bash
+make release
+```
+
+Artifacts are stored in `./dist-<version>/hvperf-<version>.tar.gz`.
 
 ## License
 

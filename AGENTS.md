@@ -11,7 +11,8 @@ Go runs inside a container (Docker + BuildKit required); `go` directly also work
 make go/build   # ./dist/hvperf
 make go/test    # go test -cover -race -shuffle=on ./...
 make go/lint    # golangci-lint run (linters + gofmt check, see .golangci.yml)
-make tools      # etcd/netperf/iperf3 binaries into ./dist
+make dist/tools # etcd/netperf/iperf3 binaries into ./dist
+make release    # ./dist-<CLI_VERSION>/hvperf-<CLI_VERSION>.tar.gz
 ```
 
 ## Conventions

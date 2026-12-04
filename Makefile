@@ -2,7 +2,7 @@ HVPERF_VERSION ?= 0.0.1
 
 BCI_GO_TAG ?= 1.26
 CLI_VERSION ?= $(HVPERF_VERSION)+$(COMMIT_SHA)
-COMMIT_SHA := $(shell git rev-parse --short HEAD)
+COMMIT_SHA := $(shell git describe --always --dirty --exclude='*')
 ETCD_VERSION ?= v3.7.3
 IPERF3_VERSION ?= 3.22
 NETPERF_VERSION ?= afc51ff9764741da4ed6702651fba9d9c23f8557
@@ -37,7 +37,7 @@ go/lint:
 		--output=type=cacheonly \
 		--target=hvperf-lint \
 		.
-tools:
+dist/tools:
 	$(DOCKER) build --rm --pull \
 		--platform $(IMAGE_PLATFORMS) \
 		--build-arg BCI_GO_TAG=$(BCI_GO_TAG) \
@@ -49,4 +49,24 @@ tools:
 		--target=tools-dist \
 		.
 
-.PHONY: go/build go/test go/lint tools
+dist/skills:
+	rm -rf $(DIST_DIR)/skills
+	mkdir -p $(DIST_DIR)
+	cp -R ./skills $(DIST_DIR)/
+
+dist/clean:
+	rm -rf $(DIST_DIR)
+
+release: dist/clean go/build dist/tools dist/skills
+	cp README.md LICENSE $(DIST_DIR)
+	chmod 755 $(DIST_DIR)
+	REL_DIR=$(DIST_DIR)-$(CLI_VERSION) && \
+	rm -rf $${REL_DIR} && \
+	mkdir $${REL_DIR} && \
+	tar --exclude="__pycache__" \
+		--transform 's,^\.,hvperf-$(CLI_VERSION),S' \
+		-czf $${REL_DIR}/hvperf-$(CLI_VERSION).tar.gz -C $(DIST_DIR) .
+
+.PHONY: go/build go/test go/lint dist/clean dist/tools dist/skills release
+
+.NOTPARALLEL: release

@@ -44,6 +44,7 @@ is the only hard prerequisite.
 ```bash
 make go/build     # compile ./dist/hvperf
 make go/test      # go test -cover -race -shuffle=on ./...
+make release      # clean dist/, build all, write ./dist-<CLI_VERSION>/hvperf-<CLI_VERSION>.tar.gz
 ```
 
 `go/test` builds with `--output=type=cacheonly` so no untagged image is left
@@ -54,12 +55,12 @@ Useful overrides:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `IMAGE_PLATFORMS` | `linux/amd64` | Target platform for `go/build`, `go/test` and `tools` |
-| `HARVESTER_VERSION` | `1.9` | Version prefix; `CLI_VERSION` becomes `<version>+<short-sha>` |
+| `IMAGE_PLATFORMS` | `linux/amd64` | Target platform for `go/build`, `go/test` and `dist/tools` (and `release`, through them) |
+| `HVPERF_VERSION` | `0.0.1` | Version prefix; `CLI_VERSION` becomes `<version>+<short-sha>[-dirty]` |
 | `BCI_GO_TAG` | `1.26` | Tag of `registry.suse.com/bci/golang` used to build and test |
-| `ETCD_VERSION` | `v3.7.3` | etcd version the `tools` target builds `etcdctl` and `benchmark` from |
-| `NETPERF_VERSION` | pinned commit | netperf commit the `tools` target builds `netperf` and `netserver` from |
-| `IPERF3_VERSION` | `3.22` | iperf3 version the `tools` target builds |
+| `ETCD_VERSION` | `v3.7.3` | etcd version the `dist/tools` target builds `etcdctl` and `benchmark` from |
+| `NETPERF_VERSION` | pinned commit | netperf commit the `dist/tools` target builds `netperf` and `netserver` from |
+| `IPERF3_VERSION` | `3.22` | iperf3 version the `dist/tools` target builds |
 
 ```bash
 IMAGE_PLATFORMS=linux/arm64 make go/build
