@@ -1,7 +1,5 @@
-HVPERF_VERSION ?= 0.0.1
-
 BCI_GO_TAG ?= 1.26
-CLI_VERSION ?= $(HVPERF_VERSION)+$(COMMIT_SHA)
+CLI_VERSION ?= $(COMMIT_SHA)
 COMMIT_SHA := $(shell git describe --always --dirty --exclude='*')
 ETCD_VERSION ?= v3.7.3
 IPERF3_VERSION ?= 3.22

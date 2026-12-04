@@ -156,9 +156,10 @@ statically linked build, without OpenSSL). `hvperf run` reads them from
 `~/.hvperf/tools`. Set that directory up with `hvperf tool`:
 
 ```bash
-# install from a local .tar.gz or an http(s) URL, e.g. the tarball attached to
-# a release on the hvperf releases page
-hvperf tool install -t https://github.com/<org>/harvester-perf/releases/download/<tag>/hvperf-tools-<version>.tar.gz
+# install from an http(s) URL or a local .tar.gz: the release asset, the copy
+# inside the extracted release archive, or one built locally
+hvperf tool install -t https://github.com/harvester/harvester-perf/releases/download/<tag>/hvperf-tools-<version>.tar.gz
+hvperf tool install -t ./hvperf-<version>/hvperf-tools-<version>.tar.gz
 hvperf tool install --tool-source ./dist/hvperf-tools-<version>.tar.gz
 
 # show what is installed
@@ -168,8 +169,9 @@ hvperf tool list
 hvperf tool uninstall
 ```
 
-The tools tarball is published as a release asset on the `hvperf` releases
-page. For development, `make dist/tools` builds it locally into `./dist/` (inside
+Each release publishes the tools tarball as its own asset on the releases page.
+The same file also ships inside the release archive, at
+`hvperf-<version>/hvperf-tools-<version>.tar.gz`. For development, `make dist/tools` builds it locally into `./dist/` (inside
 a container; honours `ETCD_VERSION`, `NETPERF_VERSION` and `IPERF3_VERSION`).
 
 The archive must be a `.tar.gz` of regular files (the tool binaries); other
@@ -221,6 +223,21 @@ make release
 ```
 
 Artifacts are stored in `./dist-<version>/hvperf-<version>.tar.gz`.
+
+Pushing a `v*` tag runs the `release` workflow, which publishes the release
+archive, the tools tarball (`hvperf-tools-<version>.tar.gz`) and an SPDX SBOM
+(`hvperf.spdx.json`) as a GitHub prerelease, with signed build provenance and
+SBOM attestations for both tarballs. Verify a downloaded tarball with (same
+commands for `hvperf-tools-<version>.tar.gz`):
+
+```bash
+# build provenance
+gh attestation verify hvperf-<version>.tar.gz -R harvester/harvester-perf
+
+# SBOM
+gh attestation verify hvperf-<version>.tar.gz -R harvester/harvester-perf \
+  --predicate-type https://spdx.dev/Document/v2.3
+```
 
 ## License
 
