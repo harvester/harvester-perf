@@ -109,7 +109,7 @@ func (s *NetworkSuite) iperf3Server(
 	defer cancel()
 
 	cmd := []string{"iperf3", "-s", "-D", "-p", strconv.Itoa(o.IPerfServerPort)}
-	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.DefaultPrimaryContainerName, cmd)
+	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.PrimaryContainerName, cmd)
 	cmdResult := suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, out.Stderr, err)
 	return []*suites.CmdResult{cmdResult}, job, pod, nil
 }
@@ -154,7 +154,7 @@ func (s *NetworkSuite) iperf3Client(
 	}
 
 	log.V(1).Info("client remote exec starting", "cmd", cmd)
-	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.DefaultPrimaryContainerName, cmd)
+	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.PrimaryContainerName, cmd)
 	log.V(1).Info("client remote exec completed", "cmd", cmd, "stdout", out.Stdout, "stderr", out.Stderr, "err", err)
 
 	cmdResult := suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, out.Stderr, err)
@@ -209,7 +209,7 @@ func (s *NetworkSuite) iperf3Setup(
 		ctx,
 		s.Clients,
 		pod,
-		o.DefaultPrimaryContainerName,
+		o.PrimaryContainerName,
 		o.IPerfRemoteCopyTargetDir,
 		o.IPerfBinLocalPath,
 	); err != nil {

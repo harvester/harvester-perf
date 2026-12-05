@@ -47,8 +47,17 @@ type ResourceFootprintSuite struct {
 }
 
 type resourceFootprintOptions struct {
-	MonitoringAddonName string
-	MonitoringNamespace string
+	*options.GlobalOptions `mapstructure:",squash"`
+}
+
+func NewResourceFootprintOptions() (*resourceFootprintOptions, error) {
+	opts := &resourceFootprintOptions{
+		options.NewGlobalOptions(),
+	}
+	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+		return nil, err
+	}
+	return opts, nil
 }
 
 func (s *ResourceFootprintSuite) SetProgressReporter(progressReporter *suites.ProgressReporter) {
@@ -65,7 +74,7 @@ func (s *ResourceFootprintSuite) Description() string {
 func (s *ResourceFootprintSuite) IsExclusive() bool { return false }
 
 func (s *ResourceFootprintSuite) OptionsSchema() suites.Options {
-	return suites.Options{}
+	return nil
 }
 
 func (s *ResourceFootprintSuite) Requirements() []suites.Requirement {
@@ -115,7 +124,7 @@ func (s *ResourceFootprintSuite) measureNodeAllocatable(ctx context.Context) *su
 	return s.measure(ctx, queryAllocCPU, queryAllocMem)
 }
 
-func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string, opts suites.Options) suites.SuiteResult {
+func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string) suites.SuiteResult {
 	log := klog.FromContext(ctx)
 	cases := []struct {
 		name    string
@@ -139,8 +148,7 @@ func (s *ResourceFootprintSuite) RunE(ctx context.Context, runID, _ string, opts
 		},
 	}
 
-	merged := options.DefaultGlobalOptions().Merge(opts)
-	monitoringOpts, err := options.FromOptions[*resourceFootprintOptions](merged)
+	monitoringOpts, err := NewResourceFootprintOptions()
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to parse options: %w", err))
 	}

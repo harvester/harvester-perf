@@ -16,7 +16,7 @@ type Suite interface {
 	Name() string
 	Description() string
 	IsExclusive() bool
-	RunE(ctx context.Context, runID, namespace string, opt Options) SuiteResult
+	RunE(ctx context.Context, runID, namespace string) SuiteResult
 	OptionsSchema() Options
 	Requirements() []Requirement
 	SetClients(clients *Clients)

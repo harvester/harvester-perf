@@ -112,7 +112,7 @@ func (s *NetworkSuite) netperfServer(
 
 	var cmdResult *suites.CmdResult
 	cmd := []string{"netserver", "-d", string(o.NetPerfIPFamily)}
-	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.DefaultPrimaryContainerName, cmd)
+	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.PrimaryContainerName, cmd)
 	if err != nil {
 		// netperf server's stdout and stderr are interesting only if there is an error
 		cmdResult = suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, out.Stderr, err)
@@ -158,7 +158,7 @@ func (s *NetworkSuite) netperfClient(
 	cmd = append(cmd, NetPerfProfileParams[profile]...)
 
 	log.V(1).Info("client remote exec starting", "cmd", cmd)
-	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.DefaultPrimaryContainerName, cmd)
+	out, err := k8s.ExecPod(ctxWithTimeout, s.Clients, pod, o.PrimaryContainerName, cmd)
 	log.V(1).Info("client remote exec completed", "cmd", cmd, "stdout", out.Stdout, "stderr", out.Stderr, "err", err)
 
 	cmdResult := suites.NewCmdResult(
@@ -227,7 +227,7 @@ func (s *NetworkSuite) netperfSetup(
 		ctx,
 		s.Clients,
 		pod,
-		o.DefaultPrimaryContainerName,
+		o.PrimaryContainerName,
 		o.NetPerfRemoteCopyTargetDir,
 		netperfBin,
 	); err != nil {

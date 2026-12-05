@@ -10,6 +10,7 @@ import (
 	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/k8s"
 	"github.com/harvester/hvperf/pkg/suites"
+	"github.com/spf13/viper"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/klog/v2"
 )
@@ -45,7 +46,7 @@ func (s *NetworkSuite) IsExclusive() bool {
 }
 
 func (s *NetworkSuite) OptionsSchema() suites.Options {
-	return options.DefaultNetworkOptions()
+	return nil
 }
 
 func (s *NetworkSuite) Requirements() []suites.Requirement {
@@ -64,10 +65,9 @@ func (s *NetworkSuite) RunE(
 	ctx context.Context,
 	runID string,
 	namespace string,
-	opts suites.Options,
 ) suites.SuiteResult {
 	log := klog.FromContext(ctx)
-	o, err := NewNetworkOptions(opts)
+	o, err := NewNetworkOptions(s.Name())
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(err)
 	}
@@ -145,60 +145,75 @@ func (s *NetworkSuite) RunE(
 }
 
 type NetworkOptions struct {
-	DefaultPrimaryContainerName string
-	JobActiveDeadline           time.Duration
-	JobPodImageName             string
-	JobPodImageTag              string
-	JobPodNode                  string
-	JobPodTTLAfterFinished      time.Duration
-	JobPodReadyTimeout          time.Duration
-	JobSuspend                  bool
-	NamespaceReadyTimeout       time.Duration
+	*options.GlobalOptions `mapstructure:",squash"`
 
-	IPerfBinLocalPath           string
+	IPerfBinLocalPath           string `mapstructure:"-"`
 	IPerfClientMessageSizeBytes int
 	IPerfClientParallelStreams  int
 	IPerfIPFamily               IPFamilyOption
-	IPerfOutputFormat           string
-	IPerfRemoteCopyTargetDir    string
+	IPerfOutputFormat           string `mapstructure:"-"`
+	IPerfRemoteCopyTargetDir    string `mapstructure:"-"`
 	IPerfServerPort             int
 	IPerfTestDurationSeconds    int
 
 	NetPerfIPFamily             IPFamilyOption
-	NetPerfClientLocalPath      string
-	NetPerfOutputFormat         string
-	NetPerfServerLocalPath      string
-	NetPerfRemoteCopyTargetDir  string
-	NetPerfTestStartWaitSeconds int
+	NetPerfClientLocalPath      string `mapstructure:"-"`
+	NetPerfOutputFormat         string `mapstructure:"-"`
+	NetPerfServerLocalPath      string `mapstructure:"-"`
+	NetPerfRemoteCopyTargetDir  string `mapstructure:"-"`
 	NetPerfTestLengthSeconds    int
+	NetPerfTestStartWaitSeconds int
 }
 
-func NewNetworkOptions(override suites.Options) (*NetworkOptions, error) {
-	merged := options.DefaultGlobalOptions().
-		Merge(options.DefaultNetworkOptions()).
-		Merge(override)
+const (
+	iperfOutputFormatDefault   = ""
+	iperfOutputFormatJSON      = "-J"
+	netPerfOutputFormatDefault = "-O"
+	netPerfOutputFormatKV      = "-k"
+)
 
-	if err := merged.SetToolPaths(func(toolsDir string) {
-		merged["netPerfClientLocalPath"] = filepath.Join(toolsDir, "netperf")
-		merged["netPerfServerLocalPath"] = filepath.Join(toolsDir, "netserver")
-		merged["iPerfBinLocalPath"] = filepath.Join(toolsDir, "iperf3")
-	}); err != nil {
-		return nil, fmt.Errorf("failed to set tool paths: %w", err)
-	}
-
-	defaultOutputOpts := func() {
-		merged["netPerfOutputFormat"] = "-O"
-	}
-	jsonOutputOpts := func() {
-		merged["iPerfOutputFormat"] = "-J"
-		merged["netPerfOutputFormat"] = "-k"
-	}
-	if err := merged.SetOutputFormat(defaultOutputOpts, jsonOutputOpts); err != nil {
-		return nil, fmt.Errorf("failed to set output format: %w", err)
+func NewNetworkOptions(suiteName string) (*NetworkOptions, error) {
+	toolsDir := viper.GetString("toolsDir")
+	if toolsDir == "" {
+		return nil, fmt.Errorf("failed to run test suite - toolsDir is not set")
 	}
 
-	merged.SetPrimaryContainerName()
-	return options.FromOptions[*NetworkOptions](merged)
+	iperfOutputFormat := iperfOutputFormatDefault
+	netperfOutputFormat := netPerfOutputFormatDefault
+	if viper.GetString("outputFormat") == "json" {
+		iperfOutputFormat = iperfOutputFormatJSON
+		netperfOutputFormat = netPerfOutputFormatKV
+	}
+
+	opts := &NetworkOptions{
+		GlobalOptions:               options.NewGlobalOptions(),
+		IPerfBinLocalPath:           filepath.Join(toolsDir, "iperf3"),
+		IPerfClientMessageSizeBytes: 1024,
+		IPerfClientParallelStreams:  1,
+		IPerfIPFamily:               IPv4,
+		IPerfOutputFormat:           iperfOutputFormat,
+		IPerfRemoteCopyTargetDir:    "/usr/local/bin/",
+		IPerfServerPort:             22865,
+		IPerfTestDurationSeconds:    10,
+
+		NetPerfIPFamily:             IPv4,
+		NetPerfClientLocalPath:      filepath.Join(toolsDir, "netperf"),
+		NetPerfOutputFormat:         netperfOutputFormat,
+		NetPerfServerLocalPath:      filepath.Join(toolsDir, "netserver"),
+		NetPerfRemoteCopyTargetDir:  "/usr/local/bin/",
+		NetPerfTestLengthSeconds:    10,
+		NetPerfTestStartWaitSeconds: 2,
+	}
+
+	// apply overrides in viper
+	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+		return nil, err
+	}
+	if err := options.DecodeKey(suiteName, &opts); err != nil {
+		return nil, err
+	}
+
+	return opts, nil
 }
 
 func podIPByIPFamily(pod *corev1.Pod, ipFamily IPFamilyOption) (string, error) {

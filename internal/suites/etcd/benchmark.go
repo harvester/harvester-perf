@@ -13,6 +13,7 @@ import (
 	"github.com/harvester/hvperf/pkg/k8s"
 	prom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/suites"
+	"github.com/spf13/viper"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -56,10 +57,9 @@ func (s *BenchmarkSuite) RunE(
 	ctx context.Context,
 	runID string,
 	namespace string,
-	opts suites.Options,
 ) suites.SuiteResult {
 	log := klog.FromContext(ctx)
-	o, err := NewBenchmarkOptions(opts)
+	o, err := NewBenchmarkOptions(s.Name())
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to create benchmark options: %w", err))
 	}
@@ -124,7 +124,7 @@ func (s *BenchmarkSuite) RunE(
 		ctx,
 		s.Clients,
 		pod,
-		o.DefaultPrimaryContainerName,
+		o.PrimaryContainerName,
 		o.EtcdRemoteCopyTargetDir,
 		o.EtcdctlLocalPath,
 		o.EtcdBenchmarkLocalPath,
@@ -233,7 +233,7 @@ func (s *BenchmarkSuite) execHealthcheck(
 	for _, cmd := range cmds {
 		cmd = append(cmd, outArgs...)
 		cmd = append(cmd, args...)
-		out, err := k8s.ExecPod(ctx, s.Clients, pod, opts.DefaultPrimaryContainerName, cmd)
+		out, err := k8s.ExecPod(ctx, s.Clients, pod, opts.PrimaryContainerName, cmd)
 		cmdResult := suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, out.Stderr, err)
 		cmdResults = append(cmdResults, cmdResult)
 	}
@@ -262,7 +262,7 @@ func (s *BenchmarkSuite) execCheckPerf(
 	args = append(args, outArgs...)
 	for _, cmd := range cmds {
 		cmd = append(cmd, args...)
-		out, errExec := k8s.ExecPod(ctx, s.Clients, pod, opts.DefaultPrimaryContainerName, cmd)
+		out, errExec := k8s.ExecPod(ctx, s.Clients, pod, opts.PrimaryContainerName, cmd)
 		cmdResult := suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, "", errExec)
 		cmdResults = append(cmdResults, cmdResult)
 
@@ -336,7 +336,7 @@ func (s *BenchmarkSuite) execBenchmark(
 		}
 
 		var cmdResult *suites.CmdResult
-		outExec, errExec := k8s.ExecPod(ctx, s.Clients, pod, opts.DefaultPrimaryContainerName, cmd)
+		outExec, errExec := k8s.ExecPod(ctx, s.Clients, pod, opts.PrimaryContainerName, cmd)
 		cmdResult = suites.NewCmdResult(cmd, pod.Spec.NodeName, outExec.Stdout, "", errExec)
 
 		// the benchmark tool usually returns very verbose stderr output. instead of
@@ -356,7 +356,7 @@ func (s *BenchmarkSuite) execBenchmark(
 				"-c",
 				"find /artifacts/ -type f -name '*.json' -exec cat {} +",
 			}
-			outFind, errFind := k8s.ExecPod(ctx, s.Clients, pod, opts.DefaultPrimaryContainerName, cmdFind)
+			outFind, errFind := k8s.ExecPod(ctx, s.Clients, pod, opts.PrimaryContainerName, cmdFind)
 			if errFind == nil && strings.TrimSpace(outFind.Stdout) == "" {
 				errFind = errors.New("no perfdash json files found in /artifacts")
 			}
@@ -498,7 +498,7 @@ func writeToTemp(ctx context.Context, content string, caseName string) {
 }
 
 func (s *BenchmarkSuite) OptionsSchema() suites.Options {
-	return options.DefaultEtcdBenchmarkOptions()
+	return nil
 }
 
 func (s *BenchmarkSuite) Requirements() []suites.Requirement {
@@ -519,78 +519,85 @@ func (s *BenchmarkSuite) SetProgressReporter(progressReporter *suites.ProgressRe
 }
 
 type BenchmarkOptions struct {
-	EtcdBenchmarkLocalPath    string
-	EtcdBenchmarkOutputFormat string
+	*options.GlobalOptions `mapstructure:",squash"`
 
-	EtcdctlLocalPath    string
-	EtcdctlOutputFormat string
-
-	EtcdEndpoints           string
-	EtcdMetricsPath         string
-	EtcdMetricsPortName     string
-	EtcdMetricsScheme       string
-	EtcdNamespace           string
-	EtcdReadyTimeout        time.Duration
-	EtcdRemoteTLSCertDir    string
-	EtcdRemoteCopyTargetDir string
-
-	DefaultPrimaryContainerName string
-	JobActiveDeadline           time.Duration
-	JobPodImageName             string
-	JobPodImageTag              string
-	JobPodNode                  string
-	JobPodTTLAfterFinished      time.Duration
-	JobPodReadyTimeout          time.Duration
-	JobSuspend                  bool
-
-	MonitoringAddonName                string
-	MonitoringNamespace                string
-	MonitoringPodMonitorScrapeInterval time.Duration
-	MonitoringWaitPodMonitorTimeout    time.Duration
-
-	NamespaceReadyTimeout time.Duration
-
-	CheckPerfLoadSize string
-	PutLoadSize       uint64
-	PutKeySize        uint64
-	PutValSize        uint64
-	GRPCConnCount     uint64
-	GRPCClientCount   uint64
+	EtcdBenchmarkLocalPath    string `mapstructure:"-"`
+	EtcdBenchmarkOutputFormat string `mapstructure:"-"`
+	EtcdctlLocalPath          string `mapstructure:"-"`
+	EtcdctlOutputFormat       string `mapstructure:"-"`
+	EtcdEndpoints             string
+	EtcdMetricsPath           string
+	EtcdMetricsPortName       string
+	EtcdMetricsScheme         string
+	EtcdRemoteCopyTargetDir   string `mapstructure:"-"`
+	EtcdRemoteTLSCertDir      string
+	CheckPerfLoadSize         string
+	PutLoadSize               uint64
+	PutKeySize                uint64
+	PutValSize                uint64
+	GRPCConnCount             uint64
+	GRPCClientCount           uint64
 }
+
+const (
+	etcdctlOutputFormatDefault        = "simple"
+	etcdctlOutputFormatJSON           = "json"
+	etcdBenchmarkOutputFormatDefault  = ""
+	etcdBenchmarkOutputFormatPerfdash = "--report-perfdash"
+)
 
 // NewBenchmarkOptions returns the options for the etcd benchmark suite. It
 // merges suite-specific options with the default global options.
-func NewBenchmarkOptions(override suites.Options) (*BenchmarkOptions, error) {
-	merged := options.DefaultGlobalOptions().
-		Merge(options.DefaultEtcdBenchmarkOptions()).
-		Merge(override)
-
-	if err := merged.SetToolPaths(func(toolsDir string) {
-		merged["etcdBenchmarkLocalPath"] = filepath.Join(toolsDir, "benchmark")
-		merged["etcdctlLocalPath"] = filepath.Join(toolsDir, "etcdctl")
-	}); err != nil {
-		return nil, fmt.Errorf("failed to set tool paths: %w", err)
+func NewBenchmarkOptions(suiteName string) (*BenchmarkOptions, error) {
+	toolsDir := viper.GetString("toolsDir")
+	if toolsDir == "" {
+		return nil, fmt.Errorf("failed to run test suite - toolsDir is not set")
 	}
 
-	defaultOutputOpts := func() {
-		merged["etcdctlOutputFormat"] = "simple"
-	}
-	jsonOutputOpts := func() {
-		merged["etcdctlOutputFormat"] = "json"
-		merged["etcdBenchmarkOutputFormat"] = "--report-perfdash"
-	}
-	if err := merged.SetOutputFormat(defaultOutputOpts, jsonOutputOpts); err != nil {
-		return nil, fmt.Errorf("failed to set output format: %w", err)
+	etcdctlOutputFormat := etcdctlOutputFormatDefault
+	etcdBenchmarkOutputFormat := etcdBenchmarkOutputFormatDefault
+	if viper.GetString("outputFormat") == "json" {
+		etcdctlOutputFormat = etcdctlOutputFormatJSON
+		etcdBenchmarkOutputFormat = etcdBenchmarkOutputFormatPerfdash
 	}
 
-	merged.SetPrimaryContainerName()
-	return options.FromOptions[*BenchmarkOptions](merged)
+	opts := &BenchmarkOptions{
+		GlobalOptions: options.NewGlobalOptions(),
+
+		EtcdBenchmarkLocalPath:    filepath.Join(toolsDir, "benchmark"),
+		EtcdBenchmarkOutputFormat: etcdBenchmarkOutputFormat,
+		EtcdctlLocalPath:          filepath.Join(toolsDir, "etcdctl"),
+		EtcdctlOutputFormat:       etcdctlOutputFormat,
+		EtcdEndpoints:             "https://127.0.0.1:2379",
+		EtcdMetricsPath:           "/metrics",
+		EtcdMetricsPortName:       "metrics",
+		EtcdMetricsScheme:         "http",
+		EtcdRemoteCopyTargetDir:   "/usr/local/bin/",
+		EtcdRemoteTLSCertDir:      "/host/rancher/rke2/server/tls/etcd",
+		CheckPerfLoadSize:         "s",
+		PutLoadSize:               10000,
+		PutKeySize:                8,
+		PutValSize:                256,
+		GRPCClientCount:           1,
+		GRPCConnCount:             1,
+	}
+
+	// apply overrides, if any
+	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+		return nil, err
+	}
+	if err := options.DecodeKey(suiteName, &opts); err != nil {
+		return nil, err
+	}
+
+	return opts, nil
 }
 
-// Clone returns a copy of o. All fields are value types, so a struct copy is a
-// deep copy. Revisit if a pointer, slice or map field is added.
+// Clone returns a copy of o.
 func (o *BenchmarkOptions) Clone() *BenchmarkOptions {
+	globalClone := *o.GlobalOptions
 	clone := *o
+	clone.GlobalOptions = &globalClone
 	return &clone
 }
 

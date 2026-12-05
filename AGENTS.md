@@ -18,8 +18,9 @@ make release    # ./dist-<CLI_VERSION>/hvperf-<CLI_VERSION>.tar.gz
 ## Conventions
 
 - Suite names are registry keys; a duplicate `Name()` silently overwrites the other suite.
-- Every suite option needs an entry in its `Default*Options()` (`internal/suites/options/default.go`);
-  that function is the schema that validates user config keys.
+- Suite options are a typed `<X>Options` struct embedding `*options.GlobalOptions` (`mapstructure:",squash"`).
+  `New<X>Options(suiteName)` sets defaults, then `options.DecodeKey("global", ...)`, then `DecodeKey(suiteName, ...)`.
+  Unknown keys are errors. Tag fields users must not set (tool paths, output formats, container names) `mapstructure:"-"`.
 - Suites honour `ctx` cancellation and delete what they create in the cluster, labelled with `runID`.
 - A case that cannot run for an environmental reason is `CaseResultStateSkipped`,
 not an error. e.g., monitoring add-on is not enabled
@@ -32,7 +33,8 @@ not an error. e.g., monitoring add-on is not enabled
 
 1. `internal/suites/<name>/` — implement `pkg/suites.Suite`, embed `SuiteMarshaler`, set `s.Marshal = s`.
    Declare `Requirements()` from the predefined `pkgsuites.Requirement*` values; the policy must match what the code does.
-2. `internal/suites/options/default.go` — add `Default<Name>Options()`, return it from `OptionsSchema()`.
+2. `<Name>Options` struct + `New<Name>Options(suiteName)` in the suite package (pattern: `storage/kbench.go`);
+   call it inside `RunE`. Shared settings go in `GlobalOptions` (`internal/suites/options/default.go`).
 3. `<name>.go` `init()` — `pkgsuites.Register(...)`.
 4. `internal/suites/register.go` — blank-import the package.
 5. `DEVELOPMENT.md` (suite table, layout), `README.md`, `skills/hvperf/references/METRICS.md` — document it.
@@ -41,7 +43,7 @@ not an error. e.g., monitoring add-on is not enabled
 
 | Change | Also update |
 |---|---|
-| New or renamed suite option | `internal/suites/options/default.go`; `hvperf config template` output follows automatically |
+| New or renamed suite option | The suite's `<X>Options` struct and its `New<X>Options()` default; global ones in `internal/suites/options/default.go` |
 | New suite | `internal/suites/register.go`, `DEVELOPMENT.md` suite table + layout, `skills/hvperf/references/METRICS.md` |
 | New or changed PromQL query, or new metric | `skills/hvperf/references/METRICS.md` (the `hvperf` skill reads it to interpret results) |
 | What a suite needs, or how it reacts when a requirement is missing | The suite's `Requirements()` (`fail` vs `skip` policy) |
@@ -55,7 +57,8 @@ not an error. e.g., monitoring add-on is not enabled
 - Helper pods run privileged (`pkg/k8s/job.go`, `pkg/k8s/daemonset.go`); network and storage suites reset `HostNetwork`
   to false for pod-network cases — keep that when copying a job spec.
 - `EnsureNamespace` labels pre-existing namespaces too (e.g. `-n default`); never delete namespaces by hvperf labels.
-- `canonicalizeRunOptions` (`cmd/run.go`) checks keys only; value types fail later in `options.FromOptions`.
+- `validateConfig` (`cmd/run.go`) checks top-level keys only. Section keys and value types fail later, when the
+  suite's `New<X>Options()` decodes during its `RunE` — after earlier suites have already run.
 - `Requirement.MissingPolicy` is not enforced; it only describes the suite. A `skip` policy on code that returns
   `WithError` (or the reverse) misleads `hvperf list` users and the `hvperf` skill.
 - Exclusive suites cannot run with any other suite; set `IsExclusive()` for anything that stresses the cluster.

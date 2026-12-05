@@ -107,7 +107,7 @@ func TestToSuiteParamsAndString(t *testing.T) {
 		JobPodReadyTimeout: 90 * time.Second,
 		unexported:         "hidden",
 	}
-	actual, err := ToSuiteParams(opts) // just to see the output in the test log
+	actual, err := ToSuiteParams(opts)
 	if err != nil {
 		t.Fatalf("ToSuiteParams() error = %v, want nil", err)
 	}
@@ -120,6 +120,127 @@ func TestToSuiteParamsAndString(t *testing.T) {
 	}
 	if !reflect.DeepEqual(fmt.Sprint(actual), fmt.Sprint(expected)) {
 		t.Errorf("ToSuiteParamsAndString() = %s, want %s", actual, expected)
+	}
+}
+
+func TestToSuiteParamsEmbedding(t *testing.T) {
+	t.Parallel()
+
+	nested := FakeNestedOptions{PodName: "haproxy", MonitorTimeout: 30 * time.Second}
+
+	testCases := []struct {
+		name string
+		opts any
+		want []*SuiteParam
+	}{
+		{
+			name: "exported embedded pointer is flattened in declaration order",
+			opts: fakeOptions{FakeNestedOptions: &nested, EtcdEndpoints: "e"},
+			want: []*SuiteParam{
+				{Key: "PodName", Value: "haproxy"},
+				{Key: "MonitorTimeout", Value: "30s"},
+				{Key: "EtcdEndpoints", Value: "e"},
+				{Key: "EtcdMetricsPort", Value: "0"},
+				{Key: "PutLoadSize", Value: "0"},
+				{Key: "JobSuspend", Value: "false"},
+				{Key: "JobPodReadyTimeout", Value: "0s"},
+			},
+		},
+		{
+			name: "nil exported embedded pointer contributes no params",
+			opts: fakeOptions{EtcdEndpoints: "e"},
+			want: []*SuiteParam{
+				{Key: "EtcdEndpoints", Value: "e"},
+				{Key: "EtcdMetricsPort", Value: "0"},
+				{Key: "PutLoadSize", Value: "0"},
+				{Key: "JobSuspend", Value: "false"},
+				{Key: "JobPodReadyTimeout", Value: "0s"},
+			},
+		},
+		{
+			name: "exported embedded value is flattened",
+			opts: fakeEmbeddedValueOptions{FakeNestedOptions: nested, Name: "n"},
+			want: []*SuiteParam{
+				{Key: "PodName", Value: "haproxy"},
+				{Key: "MonitorTimeout", Value: "30s"},
+				{Key: "Name", Value: "n"},
+			},
+		},
+		{
+			name: "unexported embedded struct and its promoted fields are skipped",
+			opts: fakeUnexportedEmbedOptions{fakeHiddenOptions: fakeHiddenOptions{Hidden: "x"}, Name: "n"},
+			want: []*SuiteParam{
+				{Key: "Name", Value: "n"},
+			},
+		},
+		{
+			name: "two levels of embedding are flattened recursively",
+			opts: fakeTwoLevelOptions{
+				FakeOuterOptions: FakeOuterOptions{FakeNestedOptions: &nested, Region: "r"},
+				Name:             "n",
+			},
+			want: []*SuiteParam{
+				{Key: "PodName", Value: "haproxy"},
+				{Key: "MonitorTimeout", Value: "30s"},
+				{Key: "Region", Value: "r"},
+				{Key: "Name", Value: "n"},
+			},
+		},
+		{
+			name: "nil pointer at second level of embedding contributes no params",
+			opts: fakeTwoLevelOptions{FakeOuterOptions: FakeOuterOptions{Region: "r"}, Name: "n"},
+			want: []*SuiteParam{
+				{Key: "Region", Value: "r"},
+				{Key: "Name", Value: "n"},
+			},
+		},
+		{
+			name: "non-embedded named struct field is a single param",
+			opts: fakeNamedFieldOptions{Nested: nested, Name: "n"},
+			want: []*SuiteParam{
+				{Key: "Nested", Value: "{PodName:haproxy MonitorTimeout:30s}"},
+				{Key: "Name", Value: "n"},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ToSuiteParams(tc.opts)
+			if err != nil {
+				t.Fatalf("ToSuiteParams() error = %v, want nil", err)
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("ToSuiteParams() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestToSuiteParamsNonStructReturnsError(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name string
+		opts any
+	}{
+		{name: "int", opts: 42},
+		{name: "pointer to int", opts: new(int)},
+		{name: "string", opts: "opts"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ToSuiteParams(tc.opts)
+			if err == nil {
+				t.Fatalf("ToSuiteParams(%T) error = nil, want non-nil", tc.opts)
+			}
+			if got != nil {
+				t.Errorf("ToSuiteParams(%T) = %v, want nil", tc.opts, got)
+			}
+		})
 	}
 }
 

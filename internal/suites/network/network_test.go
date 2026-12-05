@@ -1,12 +1,18 @@
 package network
 
 import (
+	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/suites"
+	"github.com/spf13/viper"
 )
 
 func podWithIPs(ips ...string) *corev1.Pod {
@@ -57,8 +63,33 @@ func TestPodIPByIPFamily(t *testing.T) {
 }
 
 func TestNewNetworkOptions(t *testing.T) {
+	t.Cleanup(viper.Reset)
+
+	t.Run("missing toolsDir errors", func(t *testing.T) {
+		if _, err := NewNetworkOptions("network-benchmark"); err == nil {
+			t.Fatal("want error")
+		}
+	})
+
+	viper.Set("toolsDir", "/tools")
+	t.Run("local paths derived from toolsDir", func(t *testing.T) {
+		o, err := NewNetworkOptions("network-benchmark")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.NetPerfClientLocalPath != "/tools/netperf" {
+			t.Errorf("NetPerfClientLocalPath = %q", o.NetPerfClientLocalPath)
+		}
+		if o.NetPerfServerLocalPath != "/tools/netserver" {
+			t.Errorf("NetPerfServerLocalPath = %q", o.NetPerfServerLocalPath)
+		}
+		if o.IPerfBinLocalPath != "/tools/iperf3" {
+			t.Errorf("IPerfBinLocalPath = %q", o.IPerfBinLocalPath)
+		}
+	})
+
 	t.Run("defaults decode into struct fields", func(t *testing.T) {
-		o, err := NewNetworkOptions(suites.Options{"toolsDir": "/tools"})
+		o, err := NewNetworkOptions("network-benchmark")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,51 +124,150 @@ func TestNewNetworkOptions(t *testing.T) {
 			t.Errorf("IPerfRemoteCopyTargetDir = %q", o.IPerfRemoteCopyTargetDir)
 		}
 	})
+}
 
-	t.Run("local paths derived from toolsDir", func(t *testing.T) {
-		o, err := NewNetworkOptions(suites.Options{"toolsDir": "/tools"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if o.NetPerfClientLocalPath != "/tools/netperf" {
-			t.Errorf("NetPerfClientLocalPath = %q", o.NetPerfClientLocalPath)
-		}
-		if o.NetPerfServerLocalPath != "/tools/netserver" {
-			t.Errorf("NetPerfServerLocalPath = %q", o.NetPerfServerLocalPath)
-		}
-		if o.IPerfBinLocalPath != "/tools/iperf3" {
-			t.Errorf("IPerfBinLocalPath = %q", o.IPerfBinLocalPath)
-		}
-	})
-
-	t.Run("missing toolsDir errors", func(t *testing.T) {
-		if _, err := NewNetworkOptions(suites.Options{}); err == nil {
-			t.Fatal("want error")
-		}
-	})
-
-	t.Run("non-string toolsDir errors", func(t *testing.T) {
-		if _, err := NewNetworkOptions(suites.Options{"toolsDir": 1}); err == nil {
-			t.Fatal("want error")
-		}
-	})
+func TestNewNetworkOptionsOverride(t *testing.T) {
+	t.Cleanup(viper.Reset)
 
 	t.Run("override beats defaults", func(t *testing.T) {
-		o, err := NewNetworkOptions(suites.Options{
-			"toolsDir":                 "/tools",
-			"netPerfTestLengthSeconds": 30,
-			"netPerfIPFamily":          "-6",
-			"iPerfServerPort":          5201,
-			"iPerfIPFamily":            "-6",
-		})
+		// set the non-configurable fields directly
+		viper.Set("outputFormat", "json")
+		viper.Set("toolsDir", "/tmp")
+
+		// read the configurable ones from a string
+		config := `global:
+  etcdNamespace: kube-system
+  etcdReadyTimeout: 15m0s
+  jobActiveDeadline: 2h0m0s
+  jobPodImageName: ubuntu
+  jobPodImageTag: "v1"
+  jobPodReadyTimeout: 2h0m0s
+  jobPodTTLAfterFinished: 10m0s
+  jobSuspend: false
+  longhornNamespace: longhorn-system
+  monitoringAddonName: rancher-monitoring
+  monitoringNamespace: cattle-monitoring-system
+  monitoringPodMonitorScrapeInterval: 20s
+  monitoringWaitPodMonitorTimeout: 20m0s
+  namespaceReadyTimeout: 15m0s
+network-benchmark:
+  iPerfClientMessageSizeBytes: 65507
+  iPerfClientParallelStreams: 4
+  iPerfIPFamily: "-4"
+  iPerfServerPort: 22700
+  iPerfTestDurationSeconds: 20
+  netPerfIPFamily: "-4"
+  netPerfTestLengthSeconds: 60
+  netPerfTestStartWaitSeconds: 2
+`
+		viper.SetConfigType("yaml")
+		if err := viper.ReadConfig(bytes.NewBufferString(config)); err != nil {
+			t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
+		}
+
+		got, err := NewNetworkOptions("network-benchmark")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if o.NetPerfTestLengthSeconds != 30 || o.NetPerfIPFamily != IPv6 {
-			t.Errorf("got %d, %q", o.NetPerfTestLengthSeconds, o.NetPerfIPFamily)
+
+		want := &NetworkOptions{
+			GlobalOptions: &options.GlobalOptions{
+				EtcdNamespace:                      "kube-system",
+				EtcdReadyTimeout:                   time.Minute * 15,
+				JobActiveDeadline:                  time.Hour * 2,
+				JobPodImageName:                    "ubuntu",
+				JobPodImageTag:                     "v1",
+				JobPodReadyTimeout:                 time.Hour * 2,
+				JobPodTTLAfterFinished:             time.Minute * 10,
+				JobSuspend:                         false,
+				LonghornNamespace:                  "longhorn-system",
+				MonitoringAddonName:                "rancher-monitoring",
+				MonitoringNamespace:                "cattle-monitoring-system",
+				MonitoringPodMonitorScrapeInterval: time.Second * 20,
+				MonitoringWaitPodMonitorTimeout:    time.Minute * 20,
+				NamespaceReadyTimeout:              time.Minute * 15,
+				PrimaryContainerName:               suites.DefaultPrimaryContainerName,
+			},
+			IPerfBinLocalPath:           filepath.Join("/tmp", "iperf3"),
+			IPerfClientMessageSizeBytes: 65507,
+			IPerfClientParallelStreams:  4,
+			IPerfIPFamily:               IPv4,
+			IPerfOutputFormat:           "-J",
+			IPerfRemoteCopyTargetDir:    "/usr/local/bin/",
+			IPerfServerPort:             22700,
+			IPerfTestDurationSeconds:    20,
+
+			NetPerfIPFamily:             IPv4,
+			NetPerfClientLocalPath:      filepath.Join("/tmp", "netperf"),
+			NetPerfOutputFormat:         "-k",
+			NetPerfServerLocalPath:      filepath.Join("/tmp", "netserver"),
+			NetPerfRemoteCopyTargetDir:  "/usr/local/bin/",
+			NetPerfTestLengthSeconds:    60,
+			NetPerfTestStartWaitSeconds: 2,
 		}
-		if o.IPerfServerPort != 5201 || o.IPerfIPFamily != IPv6 {
-			t.Errorf("got %d, %q", o.IPerfServerPort, o.IPerfIPFamily)
+
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("NewNetworkOptions() mismatch (-want +got):\n%s", diff)
 		}
 	})
+}
+
+// TestNewNetworkOptionsConfigSections covers how the global and suite sections are
+// layered: unknown or non-configurable keys are rejected, the suite section
+// beats global, and unset keys keep their defaults.
+func TestNewNetworkOptionsConfigSections(t *testing.T) {
+	tests := []struct {
+		name              string
+		config            string
+		wantErrKey        string // lowercased key the error must name; "" means success
+		jobActiveDeadline time.Duration
+	}{
+		{
+			name:       "suite-only key under global is rejected",
+			config:     "global:\n  iPerfServerPort: 1\n",
+			wantErrKey: "iperfserverport",
+		},
+		{
+			name:       "non-configurable key in suite section is rejected",
+			config:     "network-benchmark:\n  iPerfBinLocalPath: x\n",
+			wantErrKey: "iperfbinlocalpath",
+		},
+		{
+			name:              "suite value beats global and unset keys keep defaults",
+			config:            "global:\n  jobActiveDeadline: 10s\nnetwork-benchmark:\n  jobActiveDeadline: 20s\n",
+			jobActiveDeadline: 20 * time.Second,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(viper.Reset)
+			viper.Set("toolsDir", "/tmp")
+			want, err := NewNetworkOptions("network-benchmark")
+			if err != nil {
+				t.Fatalf("NewNetworkOptions() with no config error = %v, want nil", err)
+			}
+
+			viper.SetConfigType("yaml")
+			if err := viper.ReadConfig(bytes.NewBufferString(tc.config)); err != nil {
+				t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
+			}
+			got, err := NewNetworkOptions("network-benchmark")
+			if tc.wantErrKey != "" {
+				if err == nil || !strings.Contains(strings.ToLower(err.Error()), tc.wantErrKey) {
+					t.Errorf("NewNetworkOptions() error = %v, want error naming %q", err, tc.wantErrKey)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("NewNetworkOptions() error = %v, want nil", err)
+			}
+
+			g := *want.GlobalOptions
+			g.JobActiveDeadline = tc.jobActiveDeadline
+			want.GlobalOptions = &g
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("NewNetworkOptions() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
 }

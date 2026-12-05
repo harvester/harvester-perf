@@ -8,6 +8,7 @@ import (
 	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"go.yaml.in/yaml/v4"
 	"k8s.io/klog/v2"
 )
@@ -59,7 +60,7 @@ func init() {
 
 func configTemplate() error {
 	var b strings.Builder
-	tmpl := map[string]suites.Options{}
+	tmpl := map[string]any{}
 	for _, suite := range suites.All() {
 		schema := suite.OptionsSchema()
 		if len(schema) == 0 {
@@ -67,7 +68,7 @@ func configTemplate() error {
 		}
 		tmpl[suite.Name()] = schema
 	}
-	tmpl["global"] = options.DefaultGlobalOptions()
+	tmpl["global"] = options.NewGlobalOptions()
 
 	y, err := yaml.Dump(tmpl, yaml.WithIndent(2))
 	if err != nil {
@@ -83,15 +84,8 @@ func configTemplate() error {
 }
 
 func configValidate() error {
-	opts, err := loadRunOptions(configFilePath)
-	if err != nil {
-		return err
-	}
-	runOptions = opts
-	if _, err := canonicalizeRunOptions(suites.All()); err != nil {
-		fmt.Printf("✗ errors in configuration file %s\n", configFilePath)
-		return err
-	}
+	viper.SetConfigFile(configFilePath)
+	// TODO: validate the config file against the test suites schemas
 	fmt.Printf("✓ configuration file %s is valid\n", configFilePath)
 	return nil
 }

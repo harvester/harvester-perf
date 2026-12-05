@@ -42,7 +42,7 @@ func newFakeSuite(name, description string, exclusive bool, requirements []Requi
 func (s *fakeSuite) Name() string        { return s.name }
 func (s *fakeSuite) Description() string { return s.description }
 func (s *fakeSuite) IsExclusive() bool   { return s.exclusive }
-func (s *fakeSuite) RunE(_ context.Context, _, _ string, _ Options) SuiteResult {
+func (s *fakeSuite) RunE(_ context.Context, _, _ string) SuiteResult {
 	return SuiteResult{}
 }
 func (s *fakeSuite) OptionsSchema() Options { return s.optionsSchema }
@@ -56,12 +56,53 @@ func (s *fakeSuite) SetProgressReporter(_ *ProgressReporter) {}
 // etcd suite's BenchmarkOptions. Only the primitive field kinds that the
 // options structs use are covered.
 type fakeOptions struct {
+	*FakeNestedOptions
 	EtcdEndpoints      string
 	EtcdMetricsPort    int
 	PutLoadSize        uint64
 	JobSuspend         bool
 	JobPodReadyTimeout time.Duration
 	unexported         string //nolint:unused // asserts that ToSuiteParams skips it
+}
+
+type FakeNestedOptions struct {
+	PodName        string
+	MonitorTimeout time.Duration
+}
+
+// fakeEmbeddedValueOptions embeds FakeNestedOptions by value, not pointer.
+type fakeEmbeddedValueOptions struct {
+	FakeNestedOptions
+	Name string
+}
+
+// fakeHiddenOptions is unexported, so when embedded neither it nor its
+// promoted fields should show up in the params.
+type fakeHiddenOptions struct {
+	Hidden string
+}
+
+type fakeUnexportedEmbedOptions struct {
+	fakeHiddenOptions //nolint:unused // asserts that ToSuiteParams skips it
+	Name              string
+}
+
+// FakeOuterOptions embeds FakeNestedOptions so that fakeTwoLevelOptions has
+// two levels of embedding.
+type FakeOuterOptions struct {
+	*FakeNestedOptions
+	Region string
+}
+
+type fakeTwoLevelOptions struct {
+	FakeOuterOptions
+	Name string
+}
+
+// fakeNamedFieldOptions holds a struct in a named, non-embedded field.
+type fakeNamedFieldOptions struct {
+	Nested FakeNestedOptions
+	Name   string
 }
 
 // recordingSuite wraps fakeSuite with a SetClients that records what it

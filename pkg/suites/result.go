@@ -152,20 +152,42 @@ func ToSuiteParams(opts any) ([]*SuiteParam, error) {
 	if val.Kind() != reflect.Struct {
 		return nil, fmt.Errorf("can't generate []SuiteParams. expected a struct, got %s", val.Kind())
 	}
+	return appendParams([]*SuiteParam{}, val), nil
+}
 
-	valType := val.Type()
-	params := []*SuiteParam{}
-	for i := 0; i < valType.NumField(); i++ {
-		field := valType.Field(i)
+// appendParams recursively appends the fields of a struct to a slice of SuiteParams.
+// if val is an embedded struct, its fields are flattened and recursively appended
+// to the params slice.
+func appendParams(params []*SuiteParam, val reflect.Value) []*SuiteParam {
+	t := val.Type()
+	for i := 0; i < val.NumField(); i++ {
+		field := t.Field(i)
 		if !field.IsExported() {
 			continue
 		}
+
+		fieldValue := val.Field(i)
+
+		// if embedded struct, recursively append its fields to the params slice
+		if field.Anonymous {
+			if fieldValue.Kind() == reflect.Pointer {
+				if fieldValue.IsNil() {
+					continue
+				}
+				fieldValue = fieldValue.Elem()
+			}
+			if fieldValue.Kind() == reflect.Struct {
+				params = appendParams(params, fieldValue)
+				continue
+			}
+		}
+
 		params = append(params, &SuiteParam{
 			Key:   field.Name,
-			Value: fmt.Sprintf("%+v", val.Field(i)),
+			Value: fmt.Sprintf("%+v", fieldValue),
 		})
 	}
-	return params, nil
+	return params
 }
 
 // CapacityResult records the maximum resource count the cluster sustained

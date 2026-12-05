@@ -12,6 +12,7 @@ import (
 	"github.com/harvester/hvperf/pkg/k8s"
 	prom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/suites"
+	"github.com/spf13/viper"
 
 	"k8s.io/klog/v2"
 
@@ -67,10 +68,9 @@ func (s *KBenchSuite) RunE(
 	ctx context.Context,
 	runID string,
 	namespace string,
-	opts suites.Options,
 ) suites.SuiteResult {
 	log := klog.FromContext(ctx)
-	o, err := NewKBenchOptions(opts)
+	o, err := NewKBenchOptions(s.Name())
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(err)
 	}
@@ -168,7 +168,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 		s.Name(),
 		runID,
 		namespace,
-		opts.DefaultPrimaryContainerName,
+		opts.PrimaryContainerName,
 		"", // let k8s pick any node for this pod
 		opts.KBenchImageName+":"+opts.KBenchImageTag,
 		opts.JobActiveDeadline,
@@ -199,7 +199,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 		var cmdResults []*suites.CmdResult
 		for _, remoteFile := range kbenchJSONOutputFiles {
 			cmd := []string{"cat", remoteFile}
-			out, err := k8s.ExecPod(ctx, s.Clients, pod, opts.DefaultSidecarContainerName, cmd)
+			out, err := k8s.ExecPod(ctx, s.Clients, pod, opts.SidecarContainerName, cmd)
 			cmdResult := suites.NewCmdResult(cmd, pod.Spec.NodeName, out.Stdout, out.Stderr, err)
 			cmdResults = append(cmdResults, cmdResult)
 		}
@@ -209,7 +209,7 @@ func (s *KBenchSuite) kbenchPodPVC(
 	}
 
 	logOpts := &corev1.PodLogOptions{
-		Container: opts.DefaultPrimaryContainerName,
+		Container: opts.PrimaryContainerName,
 	}
 	result := &suites.PodLogResult{
 		Subject: fmt.Sprintf("%s/%s", pod.GetNamespace(), pod.GetName()),
@@ -358,7 +358,7 @@ func overrideKBenchSpec(runID string, job *batchv1.Job, opts *KBenchOptions) {
 
 func overrideSidecarSpec(job *batchv1.Job, opts *KBenchOptions) {
 	sidecar := corev1.Container{
-		Name:            opts.DefaultSidecarContainerName,
+		Name:            opts.SidecarContainerName,
 		Image:           opts.KBenchImageName + ":" + opts.KBenchImageTag,
 		ImagePullPolicy: corev1.PullIfNotPresent,
 		Command:         []string{"/bin/bash", "-c", fmt.Sprintf("sleep %v", opts.JobActiveDeadline.Seconds())},
@@ -399,7 +399,7 @@ func overrideKBenchPVCMount(job *batchv1.Job, pvc *corev1.PersistentVolumeClaim)
 }
 
 func (s *KBenchSuite) OptionsSchema() suites.Options {
-	return options.DefaultKBenchOptions()
+	return nil
 }
 
 func (s *KBenchSuite) Requirements() []suites.Requirement {
@@ -419,80 +419,114 @@ func (s *KBenchSuite) SetProgressReporter(reporter *suites.ProgressReporter) {
 }
 
 type KBenchOptions struct {
-	CPUIdleProf        CPUIdleProfType
-	BandwidthBlockSize string
-	BandwidthIoDepth   int
-	BandwidthNumJobs   int
-	IOPSBlockSize      string
-	IOPSIoDepth        int
-	IOPSNumJobs        int
-	LatencyBlockSize   string
-	LatencyIoDepth     int
-	LatencyNumJobs     int
-	Mode               ModeType
-	TestSize           string
+	*options.GlobalOptions `mapstructure:",squash"`
 
-	DefaultPrimaryContainerName string
-	DefaultSidecarContainerName string
-	JobActiveDeadline           time.Duration
-	JobPodTTLAfterFinished      time.Duration
-	JobPodReadyTimeout          time.Duration
-	JobSuspend                  bool
-
-	KBenchImageName    string
-	KBenchImageTag     string
-	KBenchOutputFormat string
-	KBenchLimitCPU     resource.Quantity
-	KBenchLimitMem     resource.Quantity
-	KBenchRequestCPU   resource.Quantity
-	KBenchRequestMem   resource.Quantity
-
-	LonghornNamespace     string
-	MonitoringAddonName   string
-	MonitoringNamespace   string
-	NamespaceReadyTimeout time.Duration
-
-	PVCBoundTimeout     time.Duration
-	PVCStorageClassName string
-	PVCStorageSize      resource.Quantity
+	BandwidthBlockSize   string
+	BandwidthIoDepth     int
+	BandwidthNumJobs     int
+	CPUIdleProf          CPUIdleProfType
+	IOPSBlockSize        string
+	IOPSIoDepth          int
+	IOPSNumJobs          int
+	KBenchImageName      string
+	KBenchImageTag       string
+	KBenchLimitCPU       resource.Quantity
+	KBenchLimitMem       resource.Quantity
+	KBenchRequestCPU     resource.Quantity
+	KBenchRequestMem     resource.Quantity
+	KBenchOutputFormat   string `mapstructure:"-"`
+	LatencyBlockSize     string
+	LatencyIoDepth       int
+	LatencyNumJobs       int
+	Mode                 ModeType
+	PVCBoundTimeout      time.Duration
+	PVCStorageClassName  string
+	PVCStorageSize       resource.Quantity
+	SidecarContainerName string `mapstructure:"-"`
+	TestSize             string
 }
+
+const (
+	kbenchOutputFormatDefault = ""
+	kbenchOutputFormatJSON    = "json"
+)
 
 // NewKBenchOptions returns the options for the kbench test suite. It merges the
 // default global options with the default kbench options, giving precedence to
 // any override options.
-func NewKBenchOptions(override suites.Options) (*KBenchOptions, error) {
-	merged := options.DefaultGlobalOptions().
-		Merge(options.DefaultKBenchOptions()).
-		Merge(override)
-
-	defaultOutputOpts := func() {
-		merged["kbenchOutputFormat"] = ""
-	}
-	jsonOutputOpts := func() {
-		merged["kbenchOutputFormat"] = "json"
-	}
-	if err := merged.SetOutputFormat(defaultOutputOpts, jsonOutputOpts); err != nil {
-		return nil, fmt.Errorf("failed to set output format: %w", err)
+func NewKBenchOptions(suiteName string) (*KBenchOptions, error) {
+	kbenchOutputFormat := kbenchOutputFormatDefault
+	if outputFormat := viper.GetString("outputFormat"); outputFormat == "json" {
+		kbenchOutputFormat = kbenchOutputFormatJSON
 	}
 
-	// these container names should not be changed
-	merged.SetPrimaryContainerName()
-	merged["defaultSidecarContainerName"] = "sidecar"
+	kbenchLimitCPU, err := resource.ParseQuantity("4")
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse kbench limit CPU: %w", err)
+	}
+	kbenchLimitMem, err := resource.ParseQuantity("512Mi")
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse kbench limit memory: %w", err)
+	}
+	kbenchRequestCPU, err := resource.ParseQuantity("4")
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse kbench request CPU: %w", err)
+	}
+	kbenchRequestMem, err := resource.ParseQuantity("256Mi")
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse kbench request memory: %w", err)
+	}
+	pvcStorageSize, err := resource.ParseQuantity("33Gi")
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse pvc storage size: %w", err)
+	}
 
-	o, err := options.FromOptions[*KBenchOptions](merged)
+	opts := &KBenchOptions{
+		GlobalOptions: options.NewGlobalOptions(),
+
+		CPUIdleProf:        CPUIdleProfDisabled,
+		BandwidthBlockSize: "128K",
+		BandwidthIoDepth:   16,
+		BandwidthNumJobs:   4,
+		IOPSBlockSize:      "4K",
+		IOPSIoDepth:        32,
+		IOPSNumJobs:        4,
+		LatencyBlockSize:   "4K",
+		LatencyIoDepth:     1,
+		LatencyNumJobs:     1,
+		Mode:               ModeFull,
+		TestSize:           "30G",
+
+		KBenchImageName:      "longhornio/kbench",
+		KBenchImageTag:       "main-head",
+		KBenchLimitCPU:       kbenchLimitCPU,
+		KBenchLimitMem:       kbenchLimitMem,
+		KBenchRequestCPU:     kbenchRequestCPU,
+		KBenchRequestMem:     kbenchRequestMem,
+		KBenchOutputFormat:   kbenchOutputFormat,
+		SidecarContainerName: "sidecar",
+		PVCBoundTimeout:      300 * time.Second,
+		PVCStorageClassName:  "", // use cluster default storage class
+		PVCStorageSize:       pvcStorageSize,
+	}
+
+	// apply overrides, if any
+	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+		return nil, err
+	}
+	if err := options.DecodeKey(suiteName, &opts); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal options for suite %s: %w", suiteName, err)
+	}
+
+	q, err := resource.ParseQuantity(opts.TestSize)
 	if err != nil {
 		return nil, err
 	}
-
-	q, err := resource.ParseQuantity(o.TestSize)
-	if err != nil {
-		return nil, err
-	}
-	if q.Cmp(o.PVCStorageSize) >= 0 {
-		return nil, fmt.Errorf("test size %s must be smaller than PVC storage size %s", o.TestSize, o.PVCStorageSize.String())
+	if q.Cmp(opts.PVCStorageSize) >= 0 {
+		return nil, fmt.Errorf("test size %s must be smaller than PVC storage size %s", opts.TestSize, opts.PVCStorageSize.String())
 	}
 
-	return o, nil
+	return opts, nil
 }
 
 type CPUIdleProfType string

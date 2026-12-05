@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harvester/hvperf/internal/suites/options"
 	pkgprom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/resource"
 	"github.com/harvester/hvperf/pkg/suites"
 	corev1 "k8s.io/api/core/v1"
+	apiresource "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -26,7 +26,15 @@ import (
 )
 
 func TestOptionsValidate(t *testing.T) {
-	o := Options{BatchSize: 1, BatchWaitTimeout: time.Minute, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
+	o := Options{
+		BatchSize:        1,
+		BatchWaitTimeout: time.Minute,
+		VMI: resource.VMI{
+			ContainerDisk: "img",
+			RequestMemory: apiresource.MustParse("64Mi"),
+			RequestCPU:    apiresource.MustParse("100m"),
+		},
+	}
 	if err := o.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +91,7 @@ func TestRunEReturnsNamespaceSetupError(t *testing.T) {
 	})
 	s := &DensitySuite{Clients: &suites.Clients{K8sClientSet: client}}
 
-	result := s.RunE(context.Background(), "run", "benchmark", options.DefaultGlobalOptions())
+	result := s.RunE(context.Background(), "run", "benchmark")
 	if result.Name != s.Name() || result.RunID != "run" || !strings.Contains(result.Err, "namespace benchmark not ready: namespace unavailable") {
 		t.Fatalf("result = %+v", result)
 	}
@@ -92,7 +100,15 @@ func TestRunEReturnsNamespaceSetupError(t *testing.T) {
 func TestCreateVMIsInBatchesStopsOnFailure(t *testing.T) {
 	dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{resource.VMIGVR: "VirtualMachineInstanceList", corev1.SchemeGroupVersion.WithResource("pods"): "PodList"})
 	s := &DensitySuite{Clients: &suites.Clients{DynClientSet: dyn, K8sClientSet: healthyClient()}}
-	o := Options{BatchSize: 2, BatchWaitTimeout: 100 * time.Millisecond, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
+	o := Options{
+		BatchSize:        2,
+		BatchWaitTimeout: 100 * time.Millisecond,
+		VMI: resource.VMI{
+			ContainerDisk: "img",
+			RequestMemory: apiresource.MustParse("64Mi"),
+			RequestCPU:    apiresource.MustParse("100m"),
+		},
+	}
 	max, capacityStop, runErr := s.createVMIsInBatches(context.Background(), o, "ns", "run", "kube-system")
 	if !errors.Is(capacityStop, context.DeadlineExceeded) || runErr != nil || max != 0 {
 		t.Fatalf("ramp must stop on batch timeout: max=%d, capacityStop=%v, runErr=%v", max, capacityStop, runErr)
@@ -111,7 +127,15 @@ func TestCapacityIncludesSchedulingError(t *testing.T) {
 		return false, nil, nil
 	})
 	s := &DensitySuite{Clients: &suites.Clients{DynClientSet: dyn, K8sClientSet: healthyClient()}}
-	o := Options{BatchSize: 2, BatchWaitTimeout: 100 * time.Millisecond, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
+	o := Options{
+		BatchSize:        2,
+		BatchWaitTimeout: 100 * time.Millisecond,
+		VMI: resource.VMI{
+			ContainerDisk: "img",
+			RequestMemory: apiresource.MustParse("64Mi"),
+			RequestCPU:    apiresource.MustParse("100m"),
+		},
+	}
 	result, capacity := s.createVMIsUntilFailure(context.Background(), o, "ns", "run", "kube-system")
 	if !strings.Contains(capacity.Err, "Insufficient memory") || capacity.Max != 0 || result.State != suites.CaseResultStatePassed {
 		t.Fatalf("capacity = %+v, state = %s", capacity, result.State)
@@ -159,7 +183,16 @@ func TestBatchCapacityOnlyAdvancesAfterFullHealthyBatch(t *testing.T) {
 				return false, nil, nil
 			})
 			s := &DensitySuite{Clients: &suites.Clients{DynClientSet: dyn, K8sClientSet: k8s}}
-			o := Options{BatchSize: 2, MaxVMs: 7, BatchWaitTimeout: time.Second, VMI: resource.VMI{ContainerDisk: "img", RequestMemory: "64Mi", RequestCPU: "100m"}}
+			o := Options{
+				BatchSize:        2,
+				MaxVMs:           7,
+				BatchWaitTimeout: time.Second,
+				VMI: resource.VMI{
+					ContainerDisk: "img",
+					RequestMemory: apiresource.MustParse("64Mi"),
+					RequestCPU:    apiresource.MustParse("100m"),
+				},
+			}
 			result, capacity := s.createVMIsUntilFailure(context.Background(), o, "ns", "run", "kube-system")
 			want := 4
 			if failure == "none" {
@@ -196,11 +229,11 @@ func TestBatchCapacityOnlyAdvancesAfterFullHealthyBatch(t *testing.T) {
 }
 
 func TestRampExecutionErrorsFailCase(t *testing.T) {
-	for _, failure := range []string{"invalid-vmi", "failed-vmi", "baseline-list", "empty-baseline", "wait-list", "count-list", "health-list", "parent-cancel", "parent-deadline"} {
+	for _, failure := range []string{"failed-vmi", "baseline-list", "empty-baseline", "wait-list", "count-list", "health-list", "parent-cancel", "parent-deadline"} {
 		t.Run(failure, func(t *testing.T) {
 			client := healthyClient()
 			dyn := dynfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{resource.VMIGVR: "VirtualMachineInstanceList", corev1.SchemeGroupVersion.WithResource("pods"): "PodList"})
-			o, err := NewOptions(suites.Options{})
+			o, err := NewOptions("vm-density")
 			if err != nil {
 				t.Fatal("unexpected error creating default options:", err)
 			}
@@ -209,9 +242,6 @@ func TestRampExecutionErrorsFailCase(t *testing.T) {
 			wantErr := "API unavailable"
 			apiErr := errors.New(wantErr)
 			switch failure {
-			case "invalid-vmi":
-				o.VMI.RequestCPU = "invalid"
-				wantErr = "cpu:"
 			case "failed-vmi":
 				wantErr = "failed"
 			case "baseline-list":

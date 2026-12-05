@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/harvester/hvperf/internal/suites/options"
 	pkgk8s "github.com/harvester/hvperf/pkg/k8s"
 	pkgprom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/resource"
@@ -85,13 +84,13 @@ func (s *DensitySuite) Requirements() []suites.Requirement {
 func (s *DensitySuite) SetClients(clients *suites.Clients) { s.Clients = clients }
 
 func (s *DensitySuite) OptionsSchema() suites.Options {
-	return options.DefaultVMDensityOptions()
+	return nil
 }
 
-func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string, opts suites.Options) (result suites.SuiteResult) {
+func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string) (result suites.SuiteResult) {
 	log := klog.FromContext(ctx)
 	result = suites.NewSuiteResult(s.Name(), runID)
-	o, err := NewOptions(opts)
+	o, err := NewOptions(s.Name())
 	if err != nil {
 		return result.WithError(err)
 	}

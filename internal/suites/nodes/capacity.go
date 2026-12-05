@@ -10,6 +10,7 @@ import (
 	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/k8s"
 	"github.com/harvester/hvperf/pkg/suites"
+	"github.com/spf13/viper"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -48,7 +49,7 @@ func (s *NodeCapacitySuite) IsExclusive() bool {
 	return false
 }
 
-func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, opts suites.Options) suites.SuiteResult {
+func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string) suites.SuiteResult {
 	log := klog.FromContext(ctx)
 	cases := []struct {
 		caseName string
@@ -63,7 +64,7 @@ func (s *NodeCapacitySuite) RunE(ctx context.Context, runID, namespace string, o
 		{
 			caseName: "node disk info",
 			caseFunc: func(ctx context.Context, caseName string) *suites.CaseResult {
-				o, err := NewCapacityOptions(opts)
+				o, err := NewCapacityOptions(s.Name())
 				if err != nil {
 					return suites.NewCaseResult(caseName, time.Now(), time.Now()).WithError(err)
 				}
@@ -160,9 +161,9 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 		s.Name(),
 		runID,
 		namespace,
-		opts.PodImageName+":"+opts.PodImageTag,
-		opts.PodActiveDeadline,
-		opts.PodReadyTimeout,
+		opts.JobPodImageName+":"+opts.JobPodImageTag,
+		opts.JobActiveDeadline,
+		opts.JobPodReadyTimeout,
 	)
 	if err != nil {
 		return suites.NewCaseResult(caseName, time.Now(), time.Now()).WithError(err)
@@ -178,7 +179,7 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 		log := klog.FromContext(ctx).WithValues("pod", pod.Name, "node", pod.Spec.NodeName)
 		for _, cmd := range cmds {
 			log.V(1).Info("remote exec sent", "cmd", strings.Join(cmd, " "))
-			out, err := k8s.ExecPod(ctx, s.Clients, pod, opts.DefaultPrimaryContainerName, cmd)
+			out, err := k8s.ExecPod(ctx, s.Clients, pod, opts.PrimaryContainerName, cmd)
 			cmdResult := suites.NewCmdResult(
 				cmd,
 				pod.Spec.NodeName,
@@ -201,7 +202,7 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 }
 
 func (s *NodeCapacitySuite) OptionsSchema() suites.Options {
-	return options.DefaultNodeCapacityOptions()
+	return nil
 }
 
 func (s *NodeCapacitySuite) Requirements() []suites.Requirement {
@@ -219,30 +220,33 @@ func (s *NodeCapacitySuite) SetProgressReporter(reporter *suites.ProgressReporte
 }
 
 type CapacityOptions struct {
-	DefaultPrimaryContainerName string
-	LsblkOutputFormat           string
-	NamespaceReadyTimeout       time.Duration
-	PodActiveDeadline           time.Duration
-	PodImageName                string
-	PodImageTag                 string
-	PodReadyTimeout             time.Duration
+	*options.GlobalOptions `mapstructure:",squash"`
+	LsblkOutputFormat      string `mapstructure:"-"`
 }
 
-func NewCapacityOptions(override suites.Options) (*CapacityOptions, error) {
-	runOpts := options.DefaultGlobalOptions().
-		Merge(options.DefaultNodeCapacityOptions()).
-		Merge(override)
+const (
+	lsblkOutputFormatDefault = ""
+	lsblkOutputFormatJSON    = "-J"
+)
 
-	defaultOutputOpts := func() {
-		runOpts["lsblkOutputFormat"] = ""
-	}
-	jsonOutputOpts := func() {
-		runOpts["lsblkOutputFormat"] = "-J"
-	}
-	if err := runOpts.SetOutputFormat(defaultOutputOpts, jsonOutputOpts); err != nil {
-		return nil, fmt.Errorf("failed to set output format: %w", err)
+func NewCapacityOptions(suiteName string) (*CapacityOptions, error) {
+	lsblkOutputFormat := lsblkOutputFormatDefault
+	if viper.GetString("outputFormat") == "json" {
+		lsblkOutputFormat = lsblkOutputFormatJSON
 	}
 
-	runOpts.SetPrimaryContainerName()
-	return options.FromOptions[*CapacityOptions](runOpts)
+	opts := &CapacityOptions{
+		GlobalOptions:     options.NewGlobalOptions(),
+		LsblkOutputFormat: lsblkOutputFormat,
+	}
+
+	// apply overrides, if any
+	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+		return nil, err
+	}
+	if err := options.DecodeKey(suiteName, &opts); err != nil {
+		return nil, err
+	}
+
+	return opts, nil
 }

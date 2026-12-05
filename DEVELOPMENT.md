@@ -10,7 +10,7 @@ Everything you need to know about developing and contributing to this project.
   - [Kubernetes helpers](#kubernetes-helpers)
 - [Design Abstraction](#design-abstraction)
   - [Test suites](#test-suites)
-  - [Config canonicalization](#config-canonicalization)
+  - [Configuration](#configuration)
   - [The `config` command](#the-config-command)
   - [Result types](#result-types)
   - [Errors](#errors)
@@ -30,7 +30,7 @@ Everything you need to know about developing and contributing to this project.
 │   ├── nodes/             # node-capacity suite
 │   ├── resourcefootprint/ # system-footprint suite
 │   ├── storage/           # storage-kbench suite
-│   └── options/           # decodes the generic pkg/suites.Options into a suite's own options struct
+│   └── options/           # GlobalOptions and the viper decode helpers for suite options structs
 ├── skills/hvperf/         # agent skill shipped with the binary; references/METRICS.md explains the metrics
 ├── Dockerfile             # multi-stage: etcd tools + hvperf -> BCI base runtime
 └── Makefile               # containerised build, test and tools targets
@@ -82,8 +82,8 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
    func (s *MySuite) Name() string        { return "my-suite" }
    func (s *MySuite) Description() string { return "what it measures" }
    func (s *MySuite) IsExclusive() bool   { return false }
-   func (s *MySuite) RunE(ctx context.Context, runID, namespace string, opts pkgsuites.Options) pkgsuites.SuiteResult
-   func (s *MySuite) OptionsSchema() pkgsuites.Options { return options.DefaultMyOptions() }
+   func (s *MySuite) RunE(ctx context.Context, runID, namespace string) pkgsuites.SuiteResult
+   func (s *MySuite) OptionsSchema() pkgsuites.Options { return nil } // see "The config command"
    func (s *MySuite) Requirements() []pkgsuites.Requirement {
        return []pkgsuites.Requirement{pkgsuites.RequirementPodExecAllowed}
    }
@@ -117,15 +117,39 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
    is the suite author's explicit decision. `WithError(nil)` does nothing, so
    you can pass an unchecked `err` without failing the case.
 
-3. Give the suite an options struct. Settings shared across suites — the default
-   namespace, job pod image and timeouts, the monitoring addon coordinates —
-   live in `pkgsuites.DefaultGlobalOptions()`; decode them into your own struct
-   with `internal/suites/options.FromOptions[*MyOptions]` and layer the
-   suite-specific defaults on top. Passing that struct through
-   `pkgsuites.ToSuiteParams` into `SuiteResult.Params` records the effective
-   configuration in the results. The suite's `Default*Options()` is also its
-   `OptionsSchema()`: user-supplied keys are validated against it (see
-   [Config canonicalization](#config-canonicalization)).
+3. Give the suite a typed options struct and a constructor
+   (`storage/kbench.go` `KBenchOptions` is the reference). Settings shared
+   across suites — namespaces, job pod image and timeouts, the monitoring addon
+   coordinates — live in `options.GlobalOptions`
+   (`internal/suites/options/default.go`); embed it:
+
+   ```go
+   type MyOptions struct {
+       *options.GlobalOptions `mapstructure:",squash"`
+
+       Concurrency  int
+       ToolPath     string `mapstructure:"-"` // set by code, never by users
+   }
+
+   func NewMyOptions(suiteName string) (*MyOptions, error) {
+       opts := &MyOptions{GlobalOptions: options.NewGlobalOptions(), Concurrency: 4}
+       if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+           return nil, err
+       }
+       if err := options.DecodeKey(suiteName, &opts); err != nil {
+           return nil, err
+       }
+       return opts, nil
+   }
+   ```
+
+   Call `NewMyOptions(s.Name())` inside `RunE`. Every exported field is a
+   config key; its default is whatever the constructor sets. Tag fields users
+   must not set (tool local paths, remote copy dirs, tool output formats,
+   container names) `mapstructure:"-"`. Validate cross-field constraints after
+   decoding. Passing the struct through `pkgsuites.ToSuiteParams` into
+   `SuiteResult.Params` records the effective configuration in the results.
+   See [Configuration](#configuration).
 
 4. Register it from the package's `init()`:
 
@@ -170,46 +194,31 @@ requirements.
 | `network-benchmark` | yes | Run netperf `TCP_STREAM`, `TCP_CRR`, `TCP_RR`, `UDP_STREAM` and `UDP_RR`, then iperf3 `TCP_STREAM` and `UDP_STREAM`, between a server and a client job pod (pod network, same or different nodes), recording throughput and latency. The `netperf`/`netserver`/`iperf3` binaries are copied into the pods from the tools directory. |
 | `storage-kbench` | yes | Run Longhorn's `kbench` job against a fresh PVC to benchmark bandwidth, IOPS and latency, then read the matching Longhorn metrics from Prometheus. |
 
-### Config canonicalization
+### Configuration
 
-`hvperf run` reads user options from a YAML file, keyed by suite name plus an
-optional `global` section. Before any suite runs, `canonicalizeRunOptions`
-(`cmd/run.go`) validates and normalizes those inputs. The `Default*Options()`
-functions in `internal/suites/options/default.go` act as the **schema**:
+Options are read with [viper](https://github.com/spf13/viper) and decoded into
+each suite's typed options struct.
 
-- Each suite returns its defaults from `OptionsSchema()`. The `global` section
-  is checked against `DefaultGlobalOptions()`.
-- `Options.Canonicalize(schema)` (`pkg/suites/options.go`) matches each user
-  key against the schema, ignoring case and separators (`-`, `_`, `.`), and
-  rewrites it to the schema's spelling. `etcd-endpoints`, `etcdEndpoints` and
-  `ETCDENDPOINTS` all become `etcdEndpoints`. Nested sections (such as the
-  `vmi` section for `density`) are canonicalized recursively.
-- The run fails fast, before touching the cluster, on: an unknown key, an
-  empty key, two keys that collapse to the same schema key, a section for a
-  suite that is not being run, and a nested/scalar shape mismatch against the
-  schema.
-- Only keys are checked. Value types are validated later, when
-  `options.FromOptions` decodes the merged options into the suite's own struct.
-
-At run time each suite receives `global` options first, then its own section
-on top, then `toolsDir`, which cannot be overridden. A new option is therefore
-only accepted from users once it has an entry in the suite's `Default*Options()`
-— add it there, even if the default is zero or empty.
+- `hvperf run --config <file>` loads the YAML file in `PersistentPreRunE`
+  (`cmd/run.go`). Top-level keys must be `global` or a registered suite
+  `Name()`; `validateConfig` rejects anything else before any suite runs.
+- The CLI sets `toolsDir` and `outputFormat` with `viper.Set`. They are not
+  accepted in the file (they fail `validateConfig` as unknown keys).
+- When a suite runs, its `New<X>Options(suiteName)` starts from the defaults,
+  decodes the `global` section, then the suite's own section.
+- `options.DecodeKey` sets `ErrorUnused`: an unknown key in a section is an
+  error (`has invalid keys: ...`). That includes fields tagged
+  `mapstructure:"-"`. Keys match field names case-insensitively; separators
+  are not normalized, so `test-size` does not match `TestSize`.
+- Decode hooks convert strings to `resource.Quantity` (an empty string gives a
+  zero Quantity), durations (`30s`), and comma-separated slices.
+- Section keys and value types are only checked when the suite decodes them,
+  so a bad key in a later suite fails after earlier suites have run.
 
 ### The `config` command
 
-`cmd/config.go` exposes the schema to users:
-
-- `hvperf config template` dumps every suite's `OptionsSchema()` (suites with an
-  empty schema are skipped) plus `DefaultGlobalOptions()` under `global`, as
-  YAML on stdout. It is generated from the schema, so a new option shows up in
-  the template as soon as it has a `Default*Options()` entry.
-- `hvperf config validate -c <file>` loads the file with `loadRunOptions` and
-  runs it through `canonicalizeRunOptions` against all registered suites. It
-  never contacts the cluster. All errors are joined into one report.
-
-`run --config` calls the same `canonicalizeRunOptions`, so `validate` and `run`
-cannot disagree about what is valid.
+`hvperf config template` and `config validate` are being reworked for the
+viper flow. `OptionsSchema()` currently returns nil for every suite.
 
 ### Result types
 

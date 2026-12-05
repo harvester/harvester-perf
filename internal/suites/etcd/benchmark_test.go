@@ -1,51 +1,58 @@
 package etcd
 
 import (
-	"reflect"
+	"bytes"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/suites"
+	"github.com/spf13/viper"
 )
 
 func TestNewBenchmarkOptions(t *testing.T) {
-	toolsDir := "/tmp"
+	t.Cleanup(viper.Reset)
+	viper.Set("toolsDir", "/tmp")
+
 	want := &BenchmarkOptions{
-		DefaultPrimaryContainerName:        "hvperf",
-		EtcdBenchmarkLocalPath:             "/tmp/benchmark",
-		EtcdctlLocalPath:                   "/tmp/etcdctl",
-		EtcdNamespace:                      "kube-system",
-		EtcdctlOutputFormat:                "simple",
-		EtcdEndpoints:                      "https://127.0.0.1:2379",
-		EtcdMetricsPath:                    "/metrics",
-		EtcdMetricsPortName:                "metrics",
-		EtcdMetricsScheme:                  "http",
-		EtcdReadyTimeout:                   300 * time.Second,
-		EtcdRemoteCopyTargetDir:            "/usr/local/bin/",
-		EtcdRemoteTLSCertDir:               "/host/rancher/rke2/server/tls/etcd",
-		JobActiveDeadline:                  3600 * time.Second,
-		JobPodImageName:                    "registry.suse.com/bci/bci-base",
-		JobPodImageTag:                     "15.7",
-		JobPodNode:                         "",
-		JobPodTTLAfterFinished:             300 * time.Second,
-		JobPodReadyTimeout:                 3600 * time.Second,
-		JobSuspend:                         false,
-		MonitoringAddonName:                "rancher-monitoring",
-		MonitoringNamespace:                "cattle-monitoring-system",
-		MonitoringPodMonitorScrapeInterval: 10 * time.Second,
-		MonitoringWaitPodMonitorTimeout:    600 * time.Second,
-		NamespaceReadyTimeout:              300 * time.Second,
-		CheckPerfLoadSize:                  "s",
-		PutLoadSize:                        10000,
-		PutKeySize:                         8,
-		PutValSize:                         256,
-		GRPCClientCount:                    1,
-		GRPCConnCount:                      1,
+		GlobalOptions: &options.GlobalOptions{
+			EtcdNamespace:                      "kube-system",
+			EtcdReadyTimeout:                   300 * time.Second,
+			JobActiveDeadline:                  3600 * time.Second,
+			JobPodImageName:                    "registry.suse.com/bci/bci-base",
+			JobPodImageTag:                     "15.7",
+			JobPodNode:                         "",
+			JobPodTTLAfterFinished:             300 * time.Second,
+			JobPodReadyTimeout:                 3600 * time.Second,
+			JobSuspend:                         false,
+			LonghornNamespace:                  "longhorn-system",
+			MonitoringAddonName:                "rancher-monitoring",
+			MonitoringNamespace:                "cattle-monitoring-system",
+			MonitoringPodMonitorScrapeInterval: 10 * time.Second,
+			MonitoringWaitPodMonitorTimeout:    600 * time.Second,
+			NamespaceReadyTimeout:              300 * time.Second,
+			PrimaryContainerName:               suites.DefaultPrimaryContainerName,
+		},
+		EtcdBenchmarkLocalPath:  "/tmp/benchmark",
+		EtcdctlLocalPath:        "/tmp/etcdctl",
+		EtcdctlOutputFormat:     "simple",
+		EtcdEndpoints:           "https://127.0.0.1:2379",
+		EtcdMetricsPath:         "/metrics",
+		EtcdMetricsPortName:     "metrics",
+		EtcdMetricsScheme:       "http",
+		EtcdRemoteCopyTargetDir: "/usr/local/bin/",
+		EtcdRemoteTLSCertDir:    "/host/rancher/rke2/server/tls/etcd",
+		CheckPerfLoadSize:       "s",
+		PutLoadSize:             10000,
+		PutKeySize:              8,
+		PutValSize:              256,
+		GRPCClientCount:         1,
+		GRPCConnCount:           1,
 	}
-	got, err := NewBenchmarkOptions(suites.Options{
-		"toolsDir": toolsDir,
-	})
+	got, err := NewBenchmarkOptions("etcd-benchmark")
 	if err != nil {
 		t.Fatalf("NewBenchmarkOptions() returned an error: %v", err)
 	}
@@ -56,125 +63,154 @@ func TestNewBenchmarkOptions(t *testing.T) {
 }
 
 func TestNewBenchmarkOptionsOverride(t *testing.T) {
-	if _, err := NewBenchmarkOptions(nil); err == nil {
-		t.Fatalf("NewBenchmarkOptions() expected error for nil options, got nil")
+	t.Cleanup(viper.Reset)
+
+	// set the non-configurable fields directly
+	viper.Set("toolsDir", "/tmp")
+	viper.Set("outputFormat", "json")
+
+	// read the configurable ones from a string
+	config := `etcd-benchmark:
+  checkPerfLoadSize: l
+  etcdEndpoints: https://10.0.0.1:2379
+  etcdMetricsPath: /metrics
+  etcdMetricsPortName: metrics
+  etcdMetricsScheme: https
+  grpcClientCount: 10
+  grpcConnCount: 10
+  putKeySize: 16
+  putLoadSize: 20000
+  putValSize: 512
+global:
+  etcdNamespace: kube-system
+  etcdReadyTimeout: 15m0s
+  jobActiveDeadline: 2h0m0s
+  jobPodImageName: ubuntu
+  jobPodImageTag: "v1"
+  jobPodReadyTimeout: 2h0m0s
+  jobPodTTLAfterFinished: 10m0s
+  jobSuspend: false
+  longhornNamespace: longhorn-system
+  monitoringAddonName: rancher-monitoring
+  monitoringNamespace: cattle-monitoring-system
+  monitoringPodMonitorScrapeInterval: 20s
+  monitoringWaitPodMonitorTimeout: 20m0s
+  namespaceReadyTimeout: 15m0s
+`
+	viper.SetConfigType("yaml")
+	if err := viper.ReadConfig(bytes.NewBufferString(config)); err != nil {
+		t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
 	}
 
-	want, err := NewBenchmarkOptions(suites.Options{
-		"toolsDir": "/tmp",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want.PutLoadSize = 500 // suite default overridden
-	want.EtcdEndpoints = "https://10.0.0.1:2379"
-	want.JobPodImageTag = "v1" // global default overridden
-	want.EtcdBenchmarkLocalPath = "/tmp/benchmark"
-	want.EtcdctlLocalPath = "/tmp/etcdctl"
-
-	got, err := NewBenchmarkOptions(suites.Options{
-		"toolsDir":       "/tmp",
-		"putLoadSize":    500,
-		"etcdEndpoints":  "https://10.0.0.1:2379",
-		"jobPodImageTag": "v1",
-	})
+	got, err := NewBenchmarkOptions("etcd-benchmark")
 	if err != nil {
 		t.Fatalf("NewBenchmarkOptions() error = %v, want nil", err)
 	}
+
+	want := &BenchmarkOptions{
+		GlobalOptions: &options.GlobalOptions{
+			EtcdNamespace:                      "kube-system",
+			EtcdReadyTimeout:                   time.Minute * 15,
+			JobActiveDeadline:                  time.Hour * 2,
+			JobPodImageName:                    "ubuntu",
+			JobPodImageTag:                     "v1",
+			JobPodReadyTimeout:                 time.Hour * 2,
+			JobPodTTLAfterFinished:             time.Minute * 10,
+			JobSuspend:                         false,
+			LonghornNamespace:                  "longhorn-system",
+			MonitoringAddonName:                "rancher-monitoring",
+			MonitoringNamespace:                "cattle-monitoring-system",
+			MonitoringPodMonitorScrapeInterval: time.Second * 20,
+			MonitoringWaitPodMonitorTimeout:    time.Minute * 20,
+			NamespaceReadyTimeout:              time.Minute * 15,
+			PrimaryContainerName:               suites.DefaultPrimaryContainerName,
+		},
+		EtcdctlOutputFormat:       "json",
+		EtcdEndpoints:             "https://10.0.0.1:2379",
+		EtcdMetricsPath:           "/metrics",
+		EtcdMetricsPortName:       "metrics",
+		EtcdMetricsScheme:         "https",
+		EtcdRemoteCopyTargetDir:   "/usr/local/bin/",
+		EtcdRemoteTLSCertDir:      "/host/rancher/rke2/server/tls/etcd",
+		CheckPerfLoadSize:         "l",
+		PutLoadSize:               20000,
+		PutKeySize:                16,
+		PutValSize:                512,
+		GRPCClientCount:           10,
+		GRPCConnCount:             10,
+		EtcdBenchmarkLocalPath:    filepath.Join("/tmp", "benchmark"),
+		EtcdBenchmarkOutputFormat: etcdBenchmarkOutputFormatPerfdash,
+		EtcdctlLocalPath:          filepath.Join("/tmp", "etcdctl"),
+	}
+
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("NewBenchmarkOptions() mismatch (-want +got):\n%s", diff)
 	}
 }
 
-func TestNewBenchmarkOptionsToolsDir(t *testing.T) {
-	t.Run("local paths derived from toolsDir", func(t *testing.T) {
-		o, err := NewBenchmarkOptions(suites.Options{"toolsDir": "/tools"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if o.EtcdBenchmarkLocalPath != "/tools/benchmark" {
-			t.Errorf("EtcdBenchmarkLocalPath = %q", o.EtcdBenchmarkLocalPath)
-		}
-		if o.EtcdctlLocalPath != "/tools/etcdctl" {
-			t.Errorf("EtcdctlLocalPath = %q", o.EtcdctlLocalPath)
-		}
-	})
-
+func TestNewBenchmarkOptionsFailedIfToolsDirMissing(t *testing.T) {
 	t.Run("missing toolsDir errors", func(t *testing.T) {
-		if _, err := NewBenchmarkOptions(suites.Options{}); err == nil {
-			t.Fatal("want error")
-		}
-	})
-
-	t.Run("non-string toolsDir errors", func(t *testing.T) {
-		if _, err := NewBenchmarkOptions(suites.Options{"toolsDir": 1}); err == nil {
+		if _, err := NewBenchmarkOptions("etcd-benchmark"); err == nil {
 			t.Fatal("want error")
 		}
 	})
 }
 
-// fullBenchmarkOptions returns options with every field set to a non-zero value
-// and fails if a field was missed, so new fields are covered by Clone tests.
-func fullBenchmarkOptions(t *testing.T) *BenchmarkOptions {
-	t.Helper()
-	o := &BenchmarkOptions{}
-	v := reflect.ValueOf(o).Elem()
-	for i := range v.NumField() {
-		f := v.Field(i)
-		switch f.Kind() {
-		case reflect.String:
-			f.SetString("value-" + v.Type().Field(i).Name)
-		case reflect.Bool:
-			f.SetBool(true)
-		case reflect.Int64: // time.Duration
-			f.SetInt(int64(i+1) * int64(time.Second))
-		case reflect.Uint64:
-			f.SetUint(uint64(i + 1))
-		}
-	}
-	for i := range v.NumField() {
-		if v.Field(i).IsZero() {
-			t.Fatalf("BenchmarkOptions.%s (%s) not populated; extend fullBenchmarkOptions and check Clone still deep-copies it",
-				v.Type().Field(i).Name, v.Field(i).Kind())
-		}
-	}
-	return o
-}
-
-func TestBenchmarkOptionsCloneEqualsOriginal(t *testing.T) {
-	orig := fullBenchmarkOptions(t)
-	clone := orig.Clone()
-	if clone == orig {
-		t.Fatal("Clone() returned the same pointer as the original")
-	}
-	if diff := cmp.Diff(orig, clone); diff != "" {
-		t.Errorf("Clone() mismatch (-orig +clone):\n%s", diff)
-	}
-}
-
-func TestBenchmarkOptionsCloneIsIndependent(t *testing.T) {
-	cases := []struct {
-		name   string
-		mutate func(*BenchmarkOptions)
+// TestNewBenchmarkOptionsConfigSections covers how the global and suite sections are
+// layered: unknown or non-configurable keys are rejected, the suite section
+// beats global, and unset keys keep their defaults.
+func TestNewBenchmarkOptionsConfigSections(t *testing.T) {
+	tests := []struct {
+		name              string
+		config            string
+		wantErrKey        string // lowercased key the error must name; "" means success
+		jobActiveDeadline time.Duration
 	}{
-		{"PutLoadSize", func(o *BenchmarkOptions) { o.PutLoadSize = DefaultConcurrentLoadSize }},
-		{"GRPCClientCount", func(o *BenchmarkOptions) { o.GRPCClientCount = DefaultConcurrentClientCount }},
-		{"GRPCConnCount", func(o *BenchmarkOptions) { o.GRPCConnCount = DefaultConcurrentConnCount }},
-		{"EtcdEndpoints", func(o *BenchmarkOptions) { o.EtcdEndpoints = "https://10.0.0.9:2379" }},
-		{"MonitoringPodMonitorScrapeInterval", func(o *BenchmarkOptions) { o.MonitoringPodMonitorScrapeInterval = time.Hour }},
+		{
+			name:       "suite-only key under global is rejected",
+			config:     "global:\n  putLoadSize: 1\n",
+			wantErrKey: "putloadsize",
+		},
+		{
+			name:       "non-configurable key in suite section is rejected",
+			config:     "etcd-benchmark:\n  etcdRemoteCopyTargetDir: x\n",
+			wantErrKey: "etcdremotecopytargetdir",
+		},
+		{
+			name:              "suite value beats global and unset keys keep defaults",
+			config:            "global:\n  jobActiveDeadline: 10s\netcd-benchmark:\n  jobActiveDeadline: 20s\n",
+			jobActiveDeadline: 20 * time.Second,
+		},
 	}
-	for _, tc := range cases {
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			orig := fullBenchmarkOptions(t)
-			want := *orig
-			clone := orig.Clone()
-			tc.mutate(clone)
-
-			if diff := cmp.Diff(&want, orig); diff != "" {
-				t.Errorf("mutating clone.%s changed the original (-want +got):\n%s", tc.name, diff)
+			t.Cleanup(viper.Reset)
+			viper.Set("toolsDir", "/tmp")
+			want, err := NewBenchmarkOptions("etcd-benchmark")
+			if err != nil {
+				t.Fatalf("NewBenchmarkOptions() with no config error = %v, want nil", err)
 			}
-			if cmp.Equal(&want, clone) {
-				t.Errorf("mutation of clone.%s had no effect; test is not exercising anything", tc.name)
+
+			viper.SetConfigType("yaml")
+			if err := viper.ReadConfig(bytes.NewBufferString(tc.config)); err != nil {
+				t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
+			}
+			got, err := NewBenchmarkOptions("etcd-benchmark")
+			if tc.wantErrKey != "" {
+				if err == nil || !strings.Contains(strings.ToLower(err.Error()), tc.wantErrKey) {
+					t.Errorf("NewBenchmarkOptions() error = %v, want error naming %q", err, tc.wantErrKey)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("NewBenchmarkOptions() error = %v, want nil", err)
+			}
+
+			g := *want.GlobalOptions
+			g.JobActiveDeadline = tc.jobActiveDeadline
+			want.GlobalOptions = &g
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("NewBenchmarkOptions() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

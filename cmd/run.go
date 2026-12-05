@@ -3,10 +3,9 @@ package cmd
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"maps"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -14,9 +13,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/klog/v2"
 
-	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -26,7 +25,6 @@ var (
 	monitoringServiceURL string
 	configFile           string
 	progress             *suites.ProgressReporter
-	runOptions           = map[string]suites.Options{}
 )
 
 // runCmd represents the run command
@@ -45,11 +43,30 @@ specified as a list of comma-separated arguments.`,
 		}
 		runCmdClients = clientSets
 
-		ro, err := loadRunOptions(configFile)
+		// if config file is provided, read them into viper
+		if configFile != "" {
+			viper.SetConfigFile(configFile)
+			viper.SetConfigType("yaml")
+			if err := viper.ReadInConfig(); err != nil {
+				return fmt.Errorf("failed to read config file %q: %w", configFile, err)
+			}
+
+			if err := validateConfig(); err != nil {
+				return err
+			}
+		}
+
+		toolsDir, err := toolsDirPath()
 		if err != nil {
 			return err
 		}
-		runOptions = ro
+		viper.Set("toolsDir", toolsDir)
+
+		outputFormat := *k8sPrintFlags.OutputFormat
+		if err := supportedOutputFormat(outputFormat); err != nil {
+			return err
+		}
+		viper.Set("outputFormat", outputFormat)
 
 		return nil
 	},
@@ -60,22 +77,8 @@ specified as a list of comma-separated arguments.`,
 			return err
 		}
 
-		suitesOptions, err := canonicalizeRunOptions(testSuites)
-		if err != nil {
-			return err
-		}
-
-		toolsDir, err := toolsDirPath()
-		if err != nil {
-			return err
-		}
-		outputFormat := *k8sPrintFlags.OutputFormat
-		if err := supportedOutputFormat(outputFormat); err != nil {
-			return err
-		}
-
-		results := runSuites(cmd.Context(), testSuites, toolsDir, outputFormat, suitesOptions)
-		return outRun(results, outputFormat)
+		results := runSuites(cmd.Context(), testSuites)
+		return outRun(results)
 	},
 }
 
@@ -99,9 +102,6 @@ func init() {
 func runSuites(
 	ctx context.Context,
 	testSuites []suites.Suite,
-	toolsDir string,
-	outputFormat string,
-	suitesOptions map[string]suites.Options,
 ) []*suites.SuiteResult {
 	var (
 		results []*suites.SuiteResult
@@ -119,62 +119,36 @@ func runSuites(
 
 	log = log.WithValues("testNamespace", namespace)
 	for i, suite := range testSuites {
-		suiteOptions := flattenOverrides(suite, suitesOptions)
-
-		// every test suite gets toolsDir and outputFormat
-		suiteOptions["toolsDir"] = toolsDir
-		suiteOptions["outputFormat"] = suites.OutputFormatDefault
-		if outputFormat != "" {
-			suiteOptions["outputFormat"] = suites.OutputFormat(outputFormat)
-		}
 		suite = suites.WithClients(suite, runCmdClients)
 		suite = suites.WithProgressReporter(suite, progress)
 
 		sctx := klog.NewContext(ctx, log.WithValues("suiteName", suite.Name()))
-		result := runSuite(sctx, runID, namespace, suite, i+1, suiteOptions)
+		result := runSuite(sctx, runID, namespace, suite, i+1)
 		result.LogErrsIfVerbose(sctx)
 		results = append(results, &result)
 	}
 	return results
 }
 
-// flattenOverrides takes the user-provided run options and flattens them into a
-// single Options map for the given test suite. The global options are applied
-// first, followed by the suite-specific options, with the latter taking
-// precedence in case of conflicts.
-func flattenOverrides(suite suites.Suite, overrides map[string]suites.Options) suites.Options {
-	suiteOptions := suites.Options{}
-
-	// flattened the global options into the suite options
-	if o, exists := overrides["global"]; exists {
-		maps.Copy(suiteOptions, o)
-	}
-	if o, exists := overrides[suite.Name()]; exists {
-		maps.Copy(suiteOptions, o)
-	}
-
-	return suiteOptions
-}
-
-func runSuite(ctx context.Context, runID, namespace string, testSuite suites.Suite, i int, opts suites.Options) suites.SuiteResult {
+func runSuite(ctx context.Context, runID, namespace string, testSuite suites.Suite, i int) suites.SuiteResult {
 	start := time.Now()
 	progress.SuiteStart(ctx, testSuite.Name(), i)
 	defer func() {
 		progress.SuiteDone(ctx, testSuite.Name(), i, time.Since(start))
 	}()
 
-	return testSuite.RunE(ctx, runID, namespace, opts)
+	return testSuite.RunE(ctx, runID, namespace)
 }
 
 // outRun outputs the results of the test suites in the specified format (json,
 // yaml, or text). The slice of results is always marshaled and printed, even if
 // there are errors. This ensures useful partial results are not discarded.
-func outRun(results []*suites.SuiteResult, format string) error {
+func outRun(results []*suites.SuiteResult) error {
 	var (
 		out []byte
 		err error
 	)
-	switch format {
+	switch viper.GetString("outputFormat") {
 	case "json":
 		out, err = json.MarshalIndent(results, "", "  ")
 		if err != nil {
@@ -217,70 +191,38 @@ func namespaceDefaultOrProvided() (string, func() error) {
 	return namespace, cleanup
 }
 
-// canonicalizeRunOptions takes the user-provided run options and canonicalizes
-// (standardizes) them against the default options for each test suite. These
-// default options serves as the schema.
-//
-// Global options are also canonicalized against the default global options
-// schema, if they exist under the 'global' key in the user-provided run options.
-//
-// The returned map contains a map of the canonicalized options with the same set
-// of keys as the user-provided run options, but with the values canonicalized
-// against the schema.
-func canonicalizeRunOptions(testSuites []suites.Suite) (map[string]suites.Options, error) {
-	if runOptions == nil {
-		return map[string]suites.Options{}, nil
+func supportedOutputFormat(format string) error {
+	if format != "" && format != "json" {
+		return fmt.Errorf("unsupported output format %q, supported formats are: json", format)
 	}
+	return nil
+}
 
-	var (
-		canonicalizedOptions = map[string]suites.Options{}
-		errs                 error
-	)
-
-	// canonicalize any user-provided global options if they exist
-	if globalOptions, exists := runOptions["global"]; exists {
-		canonicalized, err := globalOptions.Canonicalize(options.DefaultGlobalOptions())
-		if err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to canonicalize global options: %w", err))
-		} else {
-			canonicalizedOptions["global"] = canonicalized
+func validateConfig() error {
+	// check for non-existent top-level keys in the config file. The known top-level
+	// keys should match the names of the test suites, plus "global" for global options.
+	var unknownKeys []string
+	for key := range viper.AllSettings() {
+		// 'global' is a known top-level key
+		if key == "global" {
+			continue
 		}
-	}
 
-	// for each suite, canonicalize the user-provided options if they exist, but
-	// first identify and error on unknown suites in the override options
-	unknownSuites := []string{}
-	for suiteName := range runOptions {
 		known := false
-		for _, testSuite := range testSuites {
-			known = suiteName == testSuite.Name() || suiteName == "global"
-			if known {
+		for _, suite := range suites.All() {
+			if suite.Name() == key {
+				known = true
 				break
 			}
 		}
 		if !known {
-			unknownSuites = append(unknownSuites, suiteName)
+			unknownKeys = append(unknownKeys, key)
 		}
 	}
-	if len(unknownSuites) > 0 {
-		errs = errors.Join(errs, fmt.Errorf("unknown suites in override options: %s", strings.Join(unknownSuites, ",")))
-	}
 
-	for _, suite := range testSuites {
-		canonicalized, err := runOptions[suite.Name()].Canonicalize(suite.OptionsSchema())
-		if err != nil {
-			errs = errors.Join(errs, fmt.Errorf("failed to canonicalize options for suite %q: %w", suite.Name(), err))
-			continue
-		}
-		canonicalizedOptions[suite.Name()] = canonicalized
-	}
-
-	return canonicalizedOptions, errs
-}
-
-func supportedOutputFormat(format string) error {
-	if format != "" && format != "json" {
-		return fmt.Errorf("unsupported output format %q, supported formats are: json", format)
+	sort.Strings(unknownKeys)
+	if len(unknownKeys) > 0 {
+		return fmt.Errorf("unknown configuration keys: %s", strings.Join(unknownKeys, ", "))
 	}
 	return nil
 }
