@@ -110,9 +110,9 @@ that member while it runs
 
 When the database exceeds its quota, etcd raises a `NOSPACE` alarm and the
 cluster goes into maintenance mode until space is freed and the alarm is
-disarmed. Each `etcd-benchmark` run writes many keys (10,000 serial and 50,000
-concurrent puts of 256 bytes in the runs so far), so
-repeated runs grow `dbSize`; say so when the file grows while `dbSizeInUse`
+disarmed. Each `etcd-benchmark` run writes many keys: `putLoadSize` serial puts
+(default 10,000) and a fixed 50,000 concurrent puts, with `putValSize`-byte
+values (default 256). Repeated runs grow `dbSize`; say so when the file grows while `dbSizeInUse`
 stays flat.
 
 ## Disk guidance
@@ -146,6 +146,14 @@ disk. See `footprint.md` for reading the disk type.
   and commit figures describe idle traffic. With few fsyncs in the window, a
   p99 can rest on few samples. Do not compare those figures like-for-like with
   a window sized to the load.
+- **Concurrent case settings are fixed.** `etcd benchmark (concurrent)` always
+  runs 500 clients over 100 connections with 50,000 requests, whatever the
+  config says. These are hvperf's choices, not etcd defaults (the etcd
+  `benchmark` tool defaults to one client and one connection), and they are not
+  configurable yet. `grpcClientCount`, `grpcConnCount` and `putLoadSize` apply
+  only to `etcd benchmark (serial)`. Key size, value size and endpoints apply to
+  both. Runs with different serial settings can still be compared like-for-like
+  on the concurrent case, if key and value sizes match.
 - **Benchmark latencies** (`etcd benchmark (serial)` and `(concurrent)`) have no
   threshold in any source above. Report them, compare them across runs, and do
   not call them healthy or unhealthy.

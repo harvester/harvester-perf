@@ -47,7 +47,7 @@ type ResourceFootprintSuite struct {
 }
 
 type resourceFootprintOptions struct {
-	*options.GlobalOptions `mapstructure:",squash"`
+	*options.GlobalOptions `mapstructure:",squash" yaml:"-"`
 }
 
 func NewResourceFootprintOptions() (*resourceFootprintOptions, error) {
@@ -73,8 +73,8 @@ func (s *ResourceFootprintSuite) Description() string {
 }
 func (s *ResourceFootprintSuite) IsExclusive() bool { return false }
 
-func (s *ResourceFootprintSuite) OptionsSchema() suites.Options {
-	return nil
+func (s *ResourceFootprintSuite) OptionsSchema() (suites.Options, error) {
+	return suites.Options{}, nil
 }
 
 func (s *ResourceFootprintSuite) Requirements() []suites.Requirement {

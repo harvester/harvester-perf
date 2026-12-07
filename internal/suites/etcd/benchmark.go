@@ -14,6 +14,7 @@ import (
 	prom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/viper"
+	"go.yaml.in/yaml/v4"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -59,7 +60,15 @@ func (s *BenchmarkSuite) RunE(
 	namespace string,
 ) suites.SuiteResult {
 	log := klog.FromContext(ctx)
-	o, err := NewBenchmarkOptions(s.Name())
+
+	toolsDir := viper.GetString("toolsDir")
+	if toolsDir == "" {
+		return suites.NewSuiteResult(s.Name(), runID).
+			WithError(fmt.Errorf("failed to run test suite - toolsDir is not set"))
+	}
+	outputFormat := viper.GetString("outputFormat")
+
+	o, err := NewBenchmarkOptions(s.Name(), toolsDir, outputFormat)
 	if err != nil {
 		return suites.NewSuiteResult(s.Name(), runID).WithError(fmt.Errorf("failed to create benchmark options: %w", err))
 	}
@@ -497,8 +506,23 @@ func writeToTemp(ctx context.Context, content string, caseName string) {
 	log.V(1).Info("saved benchmark stderr output to temp file", "path", absPath)
 }
 
-func (s *BenchmarkSuite) OptionsSchema() suites.Options {
-	return nil
+func (s *BenchmarkSuite) OptionsSchema() (suites.Options, error) {
+	opts, err := defaultOptions("")
+	if err != nil {
+		return nil, err
+	}
+
+	b, err := yaml.Dump(&opts)
+	if err != nil {
+		return nil, err
+	}
+
+	var schema suites.Options
+	if err := yaml.Load(b, &schema); err != nil {
+		return nil, err
+	}
+
+	return schema, nil
 }
 
 func (s *BenchmarkSuite) Requirements() []suites.Requirement {
@@ -519,24 +543,24 @@ func (s *BenchmarkSuite) SetProgressReporter(progressReporter *suites.ProgressRe
 }
 
 type BenchmarkOptions struct {
-	*options.GlobalOptions `mapstructure:",squash"`
+	*options.GlobalOptions `mapstructure:",squash" yaml:"-"`
 
-	EtcdBenchmarkLocalPath    string `mapstructure:"-"`
-	EtcdBenchmarkOutputFormat string `mapstructure:"-"`
-	EtcdctlLocalPath          string `mapstructure:"-"`
-	EtcdctlOutputFormat       string `mapstructure:"-"`
-	EtcdEndpoints             string
-	EtcdMetricsPath           string
-	EtcdMetricsPortName       string
-	EtcdMetricsScheme         string
-	EtcdRemoteCopyTargetDir   string `mapstructure:"-"`
-	EtcdRemoteTLSCertDir      string
-	CheckPerfLoadSize         string
-	PutLoadSize               uint64
-	PutKeySize                uint64
-	PutValSize                uint64
-	GRPCConnCount             uint64
-	GRPCClientCount           uint64
+	EtcdBenchmarkLocalPath    string `yaml:"-"`
+	EtcdBenchmarkOutputFormat string `yaml:"-"`
+	EtcdctlLocalPath          string `yaml:"-"`
+	EtcdctlOutputFormat       string `yaml:"-"`
+	EtcdEndpoints             string `yaml:"etcdEndpoints"`
+	EtcdMetricsPath           string `yaml:"etcdMetricsPath"`
+	EtcdMetricsPortName       string `yaml:"etcdMetricsPortName"`
+	EtcdMetricsScheme         string `yaml:"etcdMetricsScheme"`
+	EtcdRemoteCopyTargetDir   string `yaml:"-"`
+	EtcdRemoteTLSCertDir      string `yaml:"-"`
+	CheckPerfLoadSize         string `yaml:"checkPerfLoadSize"`
+	PutLoadSize               uint64 `yaml:"putLoadSize"`
+	PutKeySize                uint64 `yaml:"putKeySize"`
+	PutValSize                uint64 `yaml:"putValSize"`
+	GRPCConnCount             uint64 `yaml:"grpcConnCount"`
+	GRPCClientCount           uint64 `yaml:"grpcClientCount"`
 }
 
 const (
@@ -548,26 +572,36 @@ const (
 
 // NewBenchmarkOptions returns the options for the etcd benchmark suite. It
 // merges suite-specific options with the default global options.
-func NewBenchmarkOptions(suiteName string) (*BenchmarkOptions, error) {
-	toolsDir := viper.GetString("toolsDir")
-	if toolsDir == "" {
-		return nil, fmt.Errorf("failed to run test suite - toolsDir is not set")
+func NewBenchmarkOptions(suiteName, toolsDir, outputFormat string) (*BenchmarkOptions, error) {
+	opts, err := defaultOptions(toolsDir)
+	if err != nil {
+		return nil, err
 	}
 
-	etcdctlOutputFormat := etcdctlOutputFormatDefault
-	etcdBenchmarkOutputFormat := etcdBenchmarkOutputFormatDefault
-	if viper.GetString("outputFormat") == "json" {
-		etcdctlOutputFormat = etcdctlOutputFormatJSON
-		etcdBenchmarkOutputFormat = etcdBenchmarkOutputFormatPerfdash
+	if outputFormat == "json" {
+		opts.EtcdctlOutputFormat = etcdctlOutputFormatJSON
+		opts.EtcdBenchmarkOutputFormat = etcdBenchmarkOutputFormatPerfdash
 	}
 
-	opts := &BenchmarkOptions{
+	// apply overrides, if any
+	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+		return nil, err
+	}
+	if err := options.DecodeKey(suiteName, &opts); err != nil {
+		return nil, err
+	}
+
+	return opts, nil
+}
+
+func defaultOptions(toolsDir string) (*BenchmarkOptions, error) {
+	return &BenchmarkOptions{
 		GlobalOptions: options.NewGlobalOptions(),
 
 		EtcdBenchmarkLocalPath:    filepath.Join(toolsDir, "benchmark"),
-		EtcdBenchmarkOutputFormat: etcdBenchmarkOutputFormat,
+		EtcdBenchmarkOutputFormat: etcdBenchmarkOutputFormatDefault,
 		EtcdctlLocalPath:          filepath.Join(toolsDir, "etcdctl"),
-		EtcdctlOutputFormat:       etcdctlOutputFormat,
+		EtcdctlOutputFormat:       etcdctlOutputFormatDefault,
 		EtcdEndpoints:             "https://127.0.0.1:2379",
 		EtcdMetricsPath:           "/metrics",
 		EtcdMetricsPortName:       "metrics",
@@ -580,17 +614,7 @@ func NewBenchmarkOptions(suiteName string) (*BenchmarkOptions, error) {
 		PutValSize:                256,
 		GRPCClientCount:           1,
 		GRPCConnCount:             1,
-	}
-
-	// apply overrides, if any
-	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
-		return nil, err
-	}
-	if err := options.DecodeKey(suiteName, &opts); err != nil {
-		return nil, err
-	}
-
-	return opts, nil
+	}, nil
 }
 
 // Clone returns a copy of o.

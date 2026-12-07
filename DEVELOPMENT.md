@@ -83,7 +83,7 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
    func (s *MySuite) Description() string { return "what it measures" }
    func (s *MySuite) IsExclusive() bool   { return false }
    func (s *MySuite) RunE(ctx context.Context, runID, namespace string) pkgsuites.SuiteResult
-   func (s *MySuite) OptionsSchema() pkgsuites.Options { return nil } // see "The config command"
+   func (s *MySuite) OptionsSchema() (pkgsuites.Options, error) // see step 3 and "The config command"
    func (s *MySuite) Requirements() []pkgsuites.Requirement {
        return []pkgsuites.Requirement{pkgsuites.RequirementPodExecAllowed}
    }
@@ -125,10 +125,10 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
 
    ```go
    type MyOptions struct {
-       *options.GlobalOptions `mapstructure:",squash"`
+       *options.GlobalOptions `mapstructure:",squash" yaml:"-"`
 
-       Concurrency  int
-       ToolPath     string `mapstructure:"-"` // set by code, never by users
+       Concurrency int    `yaml:"concurrency"`
+       ToolPath    string `yaml:"-"` // set by code, never by users
    }
 
    func NewMyOptions(suiteName string) (*MyOptions, error) {
@@ -143,13 +143,39 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
    }
    ```
 
-   Call `NewMyOptions(s.Name())` inside `RunE`. Every exported field is a
-   config key; its default is whatever the constructor sets. Tag fields users
-   must not set (tool local paths, remote copy dirs, tool output formats,
-   container names) `mapstructure:"-"`. Validate cross-field constraints after
+   Call `NewMyOptions(s.Name())` inside `RunE`. Give every user-settable field
+   an explicit camelCase `yaml:"..."` tag; its default is whatever the
+   constructor sets. Tag fields users must not set (tool local paths, remote
+   copy dirs, tool output formats, container names) `yaml:"-"`. Do not use
+   `mapstructure:"-"` for this: the YAML encoder ignores it, so the field would
+   leak into `hvperf config template`. Validate cross-field constraints after
    decoding. Passing the struct through `pkgsuites.ToSuiteParams` into
    `SuiteResult.Params` records the effective configuration in the results.
    See [Configuration](#configuration).
+
+   `OptionsSchema()` dumps the default options with `go.yaml.in/yaml/v4` and
+   loads the result into a `pkgsuites.Options` map keyed by option name, without
+   the suite name (the caller adds it). A suite with no user options may return
+   `pkgsuites.Options{}`.
+
+   ```go
+   func (s *MySuite) OptionsSchema() (pkgsuites.Options, error) {
+       opts := &MyOptions{GlobalOptions: options.NewGlobalOptions(), Concurrency: 4}
+       b, err := yaml.Dump(opts)
+       if err != nil {
+           return nil, err
+       }
+       var schema pkgsuites.Options
+       if err := yaml.Load(b, &schema); err != nil {
+           return nil, err
+       }
+       return schema, nil
+   }
+   ```
+
+   Suites with options share a `defaultOptions()` helper between `OptionsSchema()`
+   and `New<X>Options()`, so the template and the run use the same defaults.
+   Pin the keys and defaults in a `TestOptionsSchema` test.
 
 4. Register it from the package's `init()`:
 
@@ -207,18 +233,15 @@ each suite's typed options struct.
 - When a suite runs, its `New<X>Options(suiteName)` starts from the defaults,
   decodes the `global` section, then the suite's own section.
 - `options.DecodeKey` sets `ErrorUnused`: an unknown key in a section is an
-  error (`has invalid keys: ...`). That includes fields tagged
-  `mapstructure:"-"`. Keys match field names case-insensitively; separators
-  are not normalized, so `test-size` does not match `TestSize`.
+  error (`has invalid keys: ...`). The decoder reads the `mapstructure` tag,
+  then the `yaml` tag (`TagNames`), and uses the first one that is set. So a
+  field tagged `yaml:"-"` is rejected too, and the embedded `GlobalOptions`
+  keeps its `mapstructure:",squash"`. Keys match tag names case-insensitively;
+  separators are not normalized, so `test-size` does not match `testSize`.
 - Decode hooks convert strings to `resource.Quantity` (an empty string gives a
   zero Quantity), durations (`30s`), and comma-separated slices.
 - Section keys and value types are only checked when the suite decodes them,
   so a bad key in a later suite fails after earlier suites have run.
-
-### The `config` command
-
-`hvperf config template` and `config validate` are being reworked for the
-viper flow. `OptionsSchema()` currently returns nil for every suite.
 
 ### Result types
 

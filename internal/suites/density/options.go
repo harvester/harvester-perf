@@ -7,12 +7,11 @@ import (
 
 	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/resource"
-	apiresource "k8s.io/apimachinery/pkg/api/resource"
 )
 
 // Options is the density block of hvperf.yaml.
 type Options struct {
-	*options.GlobalOptions `mapstructure:",squash"`
+	*options.GlobalOptions `mapstructure:",squash" yaml:"-"`
 
 	BatchSize        int           `yaml:"batchSize"`
 	BatchWaitTimeout time.Duration `yaml:"batchWaitTimeout"`
@@ -21,25 +20,9 @@ type Options struct {
 }
 
 func NewOptions(suiteName string) (Options, error) {
-	requestCPU, err := apiresource.ParseQuantity("100m")
+	opts, err := defaultOptions()
 	if err != nil {
-		return Options{}, fmt.Errorf("failed to parse requestCPU: %w", err)
-	}
-	requestMemory, err := apiresource.ParseQuantity("90Mi")
-	if err != nil {
-		return Options{}, fmt.Errorf("failed to parse requestMemory: %w", err)
-	}
-
-	opts := Options{
-		GlobalOptions:    options.NewGlobalOptions(),
-		BatchSize:        10,
-		BatchWaitTimeout: time.Minute * 5,
-		MaxVMs:           100,
-		VMI: resource.VMI{
-			ContainerDisk: "quay.io/kubevirt/cirros-container-disk-demo:latest",
-			RequestCPU:    requestCPU,
-			RequestMemory: requestMemory,
-		},
+		return Options{}, err
 	}
 
 	// apply overrides, if any
@@ -51,6 +34,22 @@ func NewOptions(suiteName string) (Options, error) {
 	}
 
 	return opts, nil
+}
+
+func defaultOptions() (Options, error) {
+	return Options{
+		GlobalOptions:    options.NewGlobalOptions(),
+		BatchSize:        10,
+		BatchWaitTimeout: time.Minute * 5,
+		MaxVMs:           100,
+		VMI: resource.VMI{
+			ContainerDisk: "quay.io/kubevirt/cirros-container-disk-demo:latest",
+			LimitCPU:      "",
+			LimitMemory:   "",
+			RequestCPU:    "100m",
+			RequestMemory: "90Mi",
+		},
+	}, nil
 }
 
 func (o Options) Validate() error {

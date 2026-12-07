@@ -9,8 +9,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/resource"
+	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/viper"
-	apiresource "k8s.io/apimachinery/pkg/api/resource"
 )
 
 func TestDecodeOptionsOverridesProvidedFields(t *testing.T) {
@@ -41,8 +41,8 @@ func TestDecodeOptionsOverridesProvidedFields(t *testing.T) {
 			MaxVMs:           2000,
 			VMI: resource.VMI{
 				ContainerDisk: "quay.io/kubevirt/ubuntu-demo:latest",
-				RequestMemory: apiresource.MustParse("128Mi"),
-				RequestCPU:    apiresource.MustParse("200m"),
+				RequestMemory: "128Mi",
+				RequestCPU:    "200m",
 			},
 		}
 
@@ -75,10 +75,10 @@ func TestDecodeOptionsOverridesProvidedFields(t *testing.T) {
 			MaxVMs:           100,
 			VMI: resource.VMI{
 				ContainerDisk: "quay.io/kubevirt/cirros-container-disk-demo:latest",
-				LimitMemory:   apiresource.MustParse("256Mi"),
-				LimitCPU:      apiresource.MustParse("500m"),
-				RequestMemory: apiresource.MustParse("90Mi"),
-				RequestCPU:    apiresource.MustParse("100m"),
+				LimitMemory:   "256Mi",
+				LimitCPU:      "0.5",
+				RequestMemory: "90Mi",
+				RequestCPU:    "100m",
 			},
 		}
 
@@ -145,5 +145,30 @@ func TestNewOptionsConfigSections(t *testing.T) {
 				t.Errorf("NewOptions() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestOptionsSchema(t *testing.T) {
+	s := DensitySuite{}
+	actual, err := s.OptionsSchema()
+	if err != nil {
+		t.Fatalf("OptionsSchema() error = %v, want nil", err)
+	}
+
+	want := suites.Options{
+		"batchSize":        10,
+		"batchWaitTimeout": "5m0s",
+		"maxVMs":           100,
+		"vmi": suites.Options{
+			"containerDisk": "quay.io/kubevirt/cirros-container-disk-demo:latest",
+			"limitCPU":      "",
+			"limitMemory":   "",
+			"requestCPU":    "100m",
+			"requestMemory": "90Mi",
+		},
+	}
+
+	if diff := cmp.Diff(want, actual); diff != "" {
+		t.Errorf("OptionsSchema() mismatch (-want +got):\n%s", diff)
 	}
 }

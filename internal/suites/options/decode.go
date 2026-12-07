@@ -10,13 +10,26 @@ import (
 )
 
 func DecodeKey(key string, out any) error {
-	return viper.UnmarshalKey(key, out, ErrorUnused, DecodeHooks())
+	return viper.UnmarshalKey(key, out, ErrorUnused, TagNames, Squash, DecodeHooks())
 }
 
 // ErrorUnused is a viper.DecoderConfigOption that sets the ErrorUnused field
 // to true.
 func ErrorUnused(d *mapstructure.DecoderConfig) {
 	d.ErrorUnused = true
+}
+
+// TagNames is a viper.DecoderConfigOption that sets the TagName field. These are
+// tags that mapstructure reads for field names. The first matching non-empty tag
+// will be used.
+func TagNames(d *mapstructure.DecoderConfig) {
+	d.TagName = "mapstructure,yaml"
+}
+
+// Squash is a viper.DecoderConfigOption that sets the Squash field to true. It
+// squashes embedded structs.
+func Squash(d *mapstructure.DecoderConfig) {
+	d.Squash = true
 }
 
 // DecodeHooks returns a viper.DecodeHooks that includes custom

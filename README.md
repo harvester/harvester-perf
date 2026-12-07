@@ -129,7 +129,7 @@ The agent saves `hvperf-<cluster>-<timestamp>.json` (raw results) and
 | --- | --- |
 | `hvperf list` | List registered suites. `-o` accepts `table` (default), `name`, `json`, `yaml`. |
 | `hvperf run <suite>[,<suite>...]` | Run the named suites, given as a single comma-separated argument. An unknown name fails the run. An exclusive suite cannot be run together with other suites. `-o` accepts `text` (default), `json`, `yaml`. |
-| `hvperf config template` / `validate -c <file>` | Being reworked for the new config format. See [Configuration file](#configuration-file-for-parameters-overrides). |
+| `hvperf config template` / `validate -c <file>` | `template` prints a YAML config with every user-settable option and its default. `validate` checks a config file's section names and keys. See [Configuration file](#configuration-file-for-parameters-overrides). |
 | `hvperf tool install -t <tar.gz>` / `list` / `uninstall [-y]` | Install, list or remove the benchmark tools in `~/.hvperf/tools`. See [Setting up the tools](#setting-up-the-tools). |
 | `hvperf version [--client-only]` | Print the client version and, unless `--client-only` is set, the cluster's server version. |
 
@@ -207,7 +207,20 @@ storage-kbench:
 
 Any unknown suite name or unknown key inside a section fails the run.
 
-`hvperf config template` and `config validate` are being reworked.
+To start from the defaults, generate a template, trim it to the keys you
+change, and check it before the run:
+
+```bash
+hvperf config template > my.yaml
+hvperf config validate -c my.yaml
+hvperf run storage-kbench --config my.yaml
+```
+
+The template has a `global` section and one section per suite that has user
+options. Test suites with no configurable options are left out.
+`validate` checks section names and the keys directly under each section. It
+does not check nested keys (for example under `vm-density.vmi`) or value types
+yet.
 
 ## Development
 

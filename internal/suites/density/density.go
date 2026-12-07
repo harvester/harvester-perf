@@ -12,6 +12,7 @@ import (
 	pkgprom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/resource"
 	"github.com/harvester/hvperf/pkg/suites"
+	"go.yaml.in/yaml/v4"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -83,8 +84,23 @@ func (s *DensitySuite) Requirements() []suites.Requirement {
 
 func (s *DensitySuite) SetClients(clients *suites.Clients) { s.Clients = clients }
 
-func (s *DensitySuite) OptionsSchema() suites.Options {
-	return nil
+func (s *DensitySuite) OptionsSchema() (suites.Options, error) {
+	opts, err := defaultOptions()
+	if err != nil {
+		return nil, err
+	}
+
+	b, err := yaml.Dump(&opts)
+	if err != nil {
+		return nil, err
+	}
+
+	var schema suites.Options
+	if err := yaml.Load(b, &schema); err != nil {
+		return nil, err
+	}
+
+	return schema, nil
 }
 
 func (s *DensitySuite) RunE(ctx context.Context, runID, namespace string) (result suites.SuiteResult) {

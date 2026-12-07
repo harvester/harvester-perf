@@ -17,7 +17,7 @@ type Suite interface {
 	Description() string
 	IsExclusive() bool
 	RunE(ctx context.Context, runID, namespace string) SuiteResult
-	OptionsSchema() Options
+	OptionsSchema() (Options, error)
 	Requirements() []Requirement
 	SetClients(clients *Clients)
 	SetProgressReporter(reporter *ProgressReporter)

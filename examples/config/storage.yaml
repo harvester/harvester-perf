@@ -14,20 +14,19 @@ global:
   monitoringPodMonitorScrapeInterval: 10s
   monitoringWaitPodMonitorTimeout: 10m0s
   namespaceReadyTimeout: 5m0s
-  outputFormat: json
 storage-kbench:
   bandwidthBlockSize: 256K
   bandwidthIoDepth: 16
   bandwidthNumJobs: 4
-  cpuIdleProf: disabled
+  cpuIdleProf: enabled
   iopsBlockSize: 4K
-  iopsIoDepth: 128
-  iopsNumJobs: 8
+  iopsIoDepth: 64
+  iopsNumJobs: 4
   kbenchImageName: longhornio/kbench
   kbenchImageTag: main-head
   kbenchLimitCPU: "4"
   kbenchLimitMem: 512Mi
-  kbenchRequestCPU: "4"
+  kbenchRequestCPU: "3"
   kbenchRequestMem: 256Mi
   latencyBlockSize: 4K
   latencyIoDepth: 1
@@ -35,5 +34,5 @@ storage-kbench:
   mode: full
   pvcBoundTimeout: 5m0s
   pvcStorageClassName: ""
-  pvcStorageSize: 33Gi
+  pvcStorageSize: 40Gi
   testSize: 30G

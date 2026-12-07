@@ -142,3 +142,18 @@ func TestNewCapacityOptionsConfigSections(t *testing.T) {
 		})
 	}
 }
+
+func TestOptionsSchema(t *testing.T) {
+	s := NodeCapacitySuite{}
+	actual, err := s.OptionsSchema()
+	if err != nil {
+		t.Fatalf("OptionsSchema() error = %v, want nil", err)
+	}
+
+	// capacity test has no configurable suite-level options, so the schema should
+	// be empty
+	want := suites.Options{}
+	if diff := cmp.Diff(want, actual); diff != "" {
+		t.Errorf("OptionsSchema() mismatch (-want +got):\n%s", diff)
+	}
+}

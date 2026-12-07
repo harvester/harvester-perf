@@ -63,17 +63,9 @@ func TestPodIPByIPFamily(t *testing.T) {
 }
 
 func TestNewNetworkOptions(t *testing.T) {
-	t.Cleanup(viper.Reset)
-
-	t.Run("missing toolsDir errors", func(t *testing.T) {
-		if _, err := NewNetworkOptions("network-benchmark"); err == nil {
-			t.Fatal("want error")
-		}
-	})
-
-	viper.Set("toolsDir", "/tools")
+	toolsDir := "/tools"
 	t.Run("local paths derived from toolsDir", func(t *testing.T) {
-		o, err := NewNetworkOptions("network-benchmark")
+		o, err := NewNetworkOptions("network-benchmark", toolsDir, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +81,7 @@ func TestNewNetworkOptions(t *testing.T) {
 	})
 
 	t.Run("defaults decode into struct fields", func(t *testing.T) {
-		o, err := NewNetworkOptions("network-benchmark")
+		o, err := NewNetworkOptions("network-benchmark", toolsDir, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,12 +120,8 @@ func TestNewNetworkOptions(t *testing.T) {
 
 func TestNewNetworkOptionsOverride(t *testing.T) {
 	t.Cleanup(viper.Reset)
-
 	t.Run("override beats defaults", func(t *testing.T) {
-		// set the non-configurable fields directly
-		viper.Set("outputFormat", "json")
-		viper.Set("toolsDir", "/tmp")
-
+		jsonFormat := "json"
 		// read the configurable ones from a string
 		config := `global:
   etcdNamespace: kube-system
@@ -165,7 +153,7 @@ network-benchmark:
 			t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
 		}
 
-		got, err := NewNetworkOptions("network-benchmark")
+		got, err := NewNetworkOptions("network-benchmark", "/tmp", jsonFormat)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,20 +226,21 @@ func TestNewNetworkOptionsConfigSections(t *testing.T) {
 			jobActiveDeadline: 20 * time.Second,
 		},
 	}
+	toolsDir := "/tmp"
 	for _, tc := range tests {
+		want, err := NewNetworkOptions("network-benchmark", toolsDir, "")
+		if err != nil {
+			t.Fatalf("NewNetworkOptions() with no config error = %v, want nil", err)
+		}
+
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(viper.Reset)
-			viper.Set("toolsDir", "/tmp")
-			want, err := NewNetworkOptions("network-benchmark")
-			if err != nil {
-				t.Fatalf("NewNetworkOptions() with no config error = %v, want nil", err)
-			}
-
 			viper.SetConfigType("yaml")
 			if err := viper.ReadConfig(bytes.NewBufferString(tc.config)); err != nil {
 				t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
 			}
-			got, err := NewNetworkOptions("network-benchmark")
+
+			got, err := NewNetworkOptions("network-benchmark", toolsDir, "")
 			if tc.wantErrKey != "" {
 				if err == nil || !strings.Contains(strings.ToLower(err.Error()), tc.wantErrKey) {
 					t.Errorf("NewNetworkOptions() error = %v, want error naming %q", err, tc.wantErrKey)
@@ -269,5 +258,27 @@ func TestNewNetworkOptionsConfigSections(t *testing.T) {
 				t.Errorf("NewNetworkOptions() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestOptionsSchema(t *testing.T) {
+	s := NetworkSuite{}
+	actual, err := s.OptionsSchema()
+	if err != nil {
+		t.Fatalf("OptionsSchema() error = %v, want nil", err)
+	}
+
+	want := suites.Options{
+		"iperfClientMessageSizeBytes": 1024,
+		"iperfClientParallelStreams":  1,
+		"iperfIPFamily":               "-4",
+		"iperfServerPort":             22865,
+		"iperfTestDurationSeconds":    10,
+		"netperfIPFamily":             "-4",
+		"netperfTestLengthSeconds":    10,
+		"netperfTestStartWaitSeconds": 2,
+	}
+	if diff := cmp.Diff(want, actual); diff != "" {
+		t.Errorf("OptionsSchema() mismatch (-want +got):\n%s", diff)
 	}
 }

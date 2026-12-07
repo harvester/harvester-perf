@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/harvester/hvperf/internal/suites/options"
+	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/viper"
 )
 
@@ -34,5 +35,20 @@ func TestNewResourceFootprintOptions(t *testing.T) {
 
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("NewResourceFootprintOptions() mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestOptionsSchema(t *testing.T) {
+	s := ResourceFootprintSuite{}
+	got, err := s.OptionsSchema()
+	if err != nil {
+		t.Fatalf("OptionsSchema() error = %v, want nil", err)
+	}
+
+	// no suite-level options are defined for this suite, so the expected schema is
+	// an empty map.
+	want := suites.Options{}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("OptionsSchema() mismatch (-want +got):\n%s", diff)
 	}
 }

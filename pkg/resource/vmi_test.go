@@ -23,8 +23,8 @@ func TestVMIObjectUsesContainerDiskAndRunLabel(t *testing.T) {
 		Name:          "run-vmi-0",
 		RunID:         "run",
 		ContainerDisk: "registry.example/cirros:1",
-		RequestMemory: apiresource.MustParse("128Mi"),
-		RequestCPU:    apiresource.MustParse("200m"),
+		RequestMemory: "128Mi",
+		RequestCPU:    "200m",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -71,8 +71,8 @@ func TestCreateAndWaitVMIReturnsContextDeadline(t *testing.T) {
 				Name:          "run-vmi-0",
 				RunID:         "run",
 				ContainerDisk: "registry/cirros:1",
-				RequestMemory: apiresource.MustParse("128Mi"),
-				RequestCPU:    apiresource.MustParse("200m"),
+				RequestMemory: "128Mi",
+				RequestCPU:    "200m",
 			}
 			err := CreateVMIs(ctx, client, []VMI{spec}, 0)
 			if err == nil {
@@ -173,24 +173,24 @@ func TestVMIObjectResources(t *testing.T) {
 	t.Run("resource limits are optional", func(t *testing.T) {
 		testCases := []struct {
 			name       string
-			limitCPU   apiresource.Quantity
-			limitMem   apiresource.Quantity
+			limitCPU   string
+			limitMem   string
 			wantLimits map[string]string
 		}{
 			{
 				name:       "both limits",
-				limitCPU:   apiresource.MustParse("200m"),
-				limitMem:   apiresource.MustParse("128Mi"),
+				limitCPU:   "200m",
+				limitMem:   "128Mi",
 				wantLimits: map[string]string{"cpu": "200m", "memory": "128Mi"},
 			},
 			{
 				name:       "memory limit only",
-				limitMem:   apiresource.MustParse("128Mi"),
+				limitMem:   "128Mi",
 				wantLimits: map[string]string{"memory": "128Mi"},
 			},
 			{
 				name:       "cpu limit only",
-				limitCPU:   apiresource.MustParse("200m"),
+				limitCPU:   "200m",
 				wantLimits: map[string]string{"cpu": "200m"},
 			},
 			{
@@ -205,8 +205,8 @@ func TestVMIObjectResources(t *testing.T) {
 					Name:          "run-vmi-0",
 					RunID:         "run",
 					ContainerDisk: "img",
-					RequestCPU:    apiresource.MustParse("100m"),
-					RequestMemory: apiresource.MustParse("90Mi"),
+					RequestCPU:    "100m",
+					RequestMemory: "90Mi",
 					LimitCPU:      tc.limitCPU,
 					LimitMemory:   tc.limitMem,
 				})

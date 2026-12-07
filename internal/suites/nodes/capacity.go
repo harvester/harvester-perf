@@ -11,6 +11,7 @@ import (
 	"github.com/harvester/hvperf/pkg/k8s"
 	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/viper"
+	"go.yaml.in/yaml/v4"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -201,8 +202,23 @@ func (s *NodeCapacitySuite) execNodeDiskInfo(
 		WithRuntimeObjects(objs...)
 }
 
-func (s *NodeCapacitySuite) OptionsSchema() suites.Options {
-	return nil
+func (s *NodeCapacitySuite) OptionsSchema() (suites.Options, error) {
+	opts, err := defaultOptions()
+	if err != nil {
+		return nil, err
+	}
+
+	b, err := yaml.Dump(&opts)
+	if err != nil {
+		return nil, err
+	}
+
+	var schema suites.Options
+	if err := yaml.Load(b, &schema); err != nil {
+		return nil, err
+	}
+
+	return schema, nil
 }
 
 func (s *NodeCapacitySuite) Requirements() []suites.Requirement {
@@ -220,8 +236,8 @@ func (s *NodeCapacitySuite) SetProgressReporter(reporter *suites.ProgressReporte
 }
 
 type CapacityOptions struct {
-	*options.GlobalOptions `mapstructure:",squash"`
-	LsblkOutputFormat      string `mapstructure:"-"`
+	*options.GlobalOptions `mapstructure:",squash" yaml:"-" `
+	LsblkOutputFormat      string `yaml:"-"`
 }
 
 const (
@@ -230,14 +246,13 @@ const (
 )
 
 func NewCapacityOptions(suiteName string) (*CapacityOptions, error) {
-	lsblkOutputFormat := lsblkOutputFormatDefault
-	if viper.GetString("outputFormat") == "json" {
-		lsblkOutputFormat = lsblkOutputFormatJSON
+	opts, err := defaultOptions()
+	if err != nil {
+		return nil, err
 	}
 
-	opts := &CapacityOptions{
-		GlobalOptions:     options.NewGlobalOptions(),
-		LsblkOutputFormat: lsblkOutputFormat,
+	if viper.GetString("outputFormat") == "json" {
+		opts.LsblkOutputFormat = lsblkOutputFormatJSON
 	}
 
 	// apply overrides, if any
@@ -249,4 +264,11 @@ func NewCapacityOptions(suiteName string) (*CapacityOptions, error) {
 	}
 
 	return opts, nil
+}
+
+func defaultOptions() (*CapacityOptions, error) {
+	return &CapacityOptions{
+		GlobalOptions:     options.NewGlobalOptions(),
+		LsblkOutputFormat: lsblkOutputFormatDefault,
+	}, nil
 }

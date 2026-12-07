@@ -30,14 +30,14 @@ var ErrStartupTimeout = errors.New("VMI startup timed out")
 
 // VMI is the containerdisk workload shape used by the density suite.
 type VMI struct {
-	Namespace     string            `yaml:"-"`
-	Name          string            `yaml:"-"`
-	RunID         string            `yaml:"-"`
-	ContainerDisk string            `yaml:"containerDisk"`
-	LimitCPU      resource.Quantity `yaml:"limitCPU"`
-	LimitMemory   resource.Quantity `yaml:"limitMemory"`
-	RequestCPU    resource.Quantity `yaml:"requestCPU"`
-	RequestMemory resource.Quantity `yaml:"requestMemory"`
+	Namespace     string `yaml:"-"`
+	Name          string `yaml:"-"`
+	RunID         string `yaml:"-"`
+	ContainerDisk string `yaml:"containerDisk"`
+	LimitCPU      string `yaml:"limitCPU"`
+	LimitMemory   string `yaml:"limitMemory"`
+	RequestCPU    string `yaml:"requestCPU"`
+	RequestMemory string `yaml:"requestMemory"`
 }
 
 // CreateVMIs creates VMIs with rate control.
@@ -195,6 +195,16 @@ func vmiSchedulingError(ctx context.Context, client dynamic.Interface, namespace
 }
 
 func vmiObject(vmi VMI) (*unstructured.Unstructured, error) {
+	requestMemory, err := resource.ParseQuantity(vmi.RequestMemory)
+	if err != nil {
+		return nil, fmt.Errorf("parse VMI %s requestMemory: %w", vmi.Name, err)
+	}
+
+	requestCPU, err := resource.ParseQuantity(vmi.RequestCPU)
+	if err != nil {
+		return nil, fmt.Errorf("parse VMI %s requestCPU: %w", vmi.Name, err)
+	}
+
 	obj := &kubevirtv1.VirtualMachineInstance{
 		TypeMeta:   metav1.TypeMeta{APIVersion: kubevirtv1.SchemeGroupVersion.String(), Kind: "VirtualMachineInstance"},
 		ObjectMeta: metav1.ObjectMeta{Namespace: vmi.Namespace, Name: vmi.Name, Labels: map[string]string{RunLabel: vmi.RunID}},
@@ -202,8 +212,8 @@ func vmiObject(vmi VMI) (*unstructured.Unstructured, error) {
 			Domain: kubevirtv1.DomainSpec{
 				Resources: kubevirtv1.ResourceRequirements{
 					Requests: corev1.ResourceList{
-						corev1.ResourceMemory: vmi.RequestMemory,
-						corev1.ResourceCPU:    vmi.RequestCPU,
+						corev1.ResourceMemory: requestMemory,
+						corev1.ResourceCPU:    requestCPU,
 					},
 				},
 				Devices: kubevirtv1.Devices{
@@ -224,17 +234,27 @@ func vmiObject(vmi VMI) (*unstructured.Unstructured, error) {
 		},
 	}
 
-	if !vmi.LimitMemory.IsZero() {
+	if vmi.LimitMemory != "" {
 		if obj.Spec.Domain.Resources.Limits == nil {
 			obj.Spec.Domain.Resources.Limits = corev1.ResourceList{}
 		}
-		obj.Spec.Domain.Resources.Limits[corev1.ResourceMemory] = vmi.LimitMemory
+
+		limitMemory, err := resource.ParseQuantity(vmi.LimitMemory)
+		if err != nil {
+			return nil, fmt.Errorf("parse VMI %s limitMemory: %w", vmi.Name, err)
+		}
+		obj.Spec.Domain.Resources.Limits[corev1.ResourceMemory] = limitMemory
 	}
-	if !vmi.LimitCPU.IsZero() {
+	if vmi.LimitCPU != "" {
 		if obj.Spec.Domain.Resources.Limits == nil {
 			obj.Spec.Domain.Resources.Limits = corev1.ResourceList{}
 		}
-		obj.Spec.Domain.Resources.Limits[corev1.ResourceCPU] = vmi.LimitCPU
+
+		limitCPU, err := resource.ParseQuantity(vmi.LimitCPU)
+		if err != nil {
+			return nil, fmt.Errorf("parse VMI %s limitCPU: %w", vmi.Name, err)
+		}
+		obj.Spec.Domain.Resources.Limits[corev1.ResourceCPU] = limitCPU
 	}
 
 	data, err := json.Marshal(obj)

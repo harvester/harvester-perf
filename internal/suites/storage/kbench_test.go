@@ -10,7 +10,6 @@ import (
 	"github.com/harvester/hvperf/internal/suites/options"
 	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/viper"
-	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 func TestNewKBenchOptions(t *testing.T) {
@@ -36,15 +35,15 @@ func TestNewKBenchOptions(t *testing.T) {
 
 		KBenchImageName:      "longhornio/kbench",
 		KBenchImageTag:       "main-head",
-		KBenchLimitCPU:       resource.MustParse("4"),
-		KBenchLimitMem:       resource.MustParse("512Mi"),
-		KBenchRequestCPU:     resource.MustParse("4"),
-		KBenchRequestMem:     resource.MustParse("256Mi"),
+		KBenchLimitCPU:       "4",
+		KBenchLimitMem:       "512Mi",
+		KBenchRequestCPU:     "4",
+		KBenchRequestMem:     "256Mi",
 		SidecarContainerName: "sidecar",
 
 		PVCBoundTimeout:     300 * time.Second,
 		PVCStorageClassName: "",
-		PVCStorageSize:      resource.MustParse("33Gi"),
+		PVCStorageSize:      "33Gi",
 	}
 
 	if diff := cmp.Diff(got, want); diff != "" {
@@ -135,10 +134,10 @@ storage-kbench:
 		IOPSNumJobs:          8,
 		KBenchImageName:      "longhornio/kbench",
 		KBenchImageTag:       "v2.10",
-		KBenchLimitCPU:       resource.MustParse("8"),
-		KBenchLimitMem:       resource.MustParse("1024Mi"),
-		KBenchRequestCPU:     resource.MustParse("4"),
-		KBenchRequestMem:     resource.MustParse("512Mi"),
+		KBenchLimitCPU:       "8",
+		KBenchLimitMem:       "1024Mi",
+		KBenchRequestCPU:     "4",
+		KBenchRequestMem:     "512Mi",
 		KBenchOutputFormat:   kbenchOutputFormatJSON,
 		LatencyBlockSize:     "4K",
 		LatencyIoDepth:       1,
@@ -146,7 +145,7 @@ storage-kbench:
 		Mode:                 ModeFull,
 		PVCBoundTimeout:      time.Minute * 5,
 		PVCStorageClassName:  "longhorn-sc",
-		PVCStorageSize:       resource.MustParse("330Gi"),
+		PVCStorageSize:       "330Gi",
 		SidecarContainerName: "sidecar",
 		TestSize:             "30G",
 	}
@@ -157,35 +156,30 @@ storage-kbench:
 }
 
 func TestNewKBenchOptionsOverrideInvalid(t *testing.T) {
-	t.Run("test size not smaller than PVC size", func(t *testing.T) {
-		t.Cleanup(viper.Reset)
-		config := `storage-kbench:
-  testSize: 40G
-`
-		viper.SetConfigType("yaml")
-		if err := viper.ReadConfig(bytes.NewBufferString(config)); err != nil {
-			t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
-		}
+	tests := []struct {
+		name   string
+		config string
+	}{
+		{name: "test size not smaller than PVC size", config: "storage-kbench:\n  testSize: 40G\n"},
+		{name: "unparsable test size", config: "storage-kbench:\n  testSize: bogus\n"},
+		{name: "unparsable kbench limit cpu", config: "storage-kbench:\n  kbenchLimitCPU: bogus\n"},
+		{name: "unparsable kbench limit memory", config: "storage-kbench:\n  kbenchLimitMem: bogus\n"},
+		{name: "unparsable kbench request cpu", config: "storage-kbench:\n  kbenchRequestCPU: bogus\n"},
+		{name: "unparsable kbench request memory", config: "storage-kbench:\n  kbenchRequestMem: bogus\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(viper.Reset)
+			viper.SetConfigType("yaml")
+			if err := viper.ReadConfig(bytes.NewBufferString(tc.config)); err != nil {
+				t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
+			}
 
-		if _, err := NewKBenchOptions("storage-kbench"); err == nil {
-			t.Error("NewKBenchOptions() error = nil, want error")
-		}
-	})
-
-	t.Run("unparsable test size", func(t *testing.T) {
-		t.Cleanup(viper.Reset)
-		config := `storage-kbench:
-  testSize:  bogus
-`
-		viper.SetConfigType("yaml")
-		if err := viper.ReadConfig(bytes.NewBufferString(config)); err != nil {
-			t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
-		}
-
-		if _, err := NewKBenchOptions("storage-kbench"); err == nil {
-			t.Error("NewKBenchOptions() error = nil, want error")
-		}
-	})
+			if _, err := NewKBenchOptions("storage-kbench"); err == nil {
+				t.Error("NewKBenchOptions() error = nil, want error")
+			}
+		})
+	}
 }
 
 // TestNewKBenchOptionsConfigSections covers how the global and suite sections are
@@ -245,5 +239,41 @@ func TestNewKBenchOptionsConfigSections(t *testing.T) {
 				t.Errorf("NewKBenchOptions() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestOptionsSchema(t *testing.T) {
+	s := KBenchSuite{}
+	got, err := s.OptionsSchema()
+	if err != nil {
+		t.Fatalf("OptionsSchema() error = %v, want nil", err)
+	}
+
+	want := suites.Options{
+		"cpuIdleProf":         "disabled",
+		"bandwidthBlockSize":  "128K",
+		"bandwidthIoDepth":    16,
+		"bandwidthNumJobs":    4,
+		"iopsBlockSize":       "4K",
+		"iopsIoDepth":         32,
+		"iopsNumJobs":         4,
+		"latencyBlockSize":    "4K",
+		"latencyIoDepth":      1,
+		"latencyNumJobs":      1,
+		"mode":                "full",
+		"testSize":            "30G",
+		"kbenchImageName":     "longhornio/kbench",
+		"kbenchImageTag":      "main-head",
+		"kbenchLimitCPU":      "4",
+		"kbenchLimitMem":      "512Mi",
+		"kbenchRequestCPU":    "4",
+		"kbenchRequestMem":    "256Mi",
+		"pvcBoundTimeout":     "5m0s",
+		"pvcStorageClassName": "",
+		"pvcStorageSize":      "33Gi",
+	}
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("OptionsSchema() mismatch (-want +got):\n%s", diff)
 	}
 }

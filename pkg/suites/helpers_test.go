@@ -45,7 +45,7 @@ func (s *fakeSuite) IsExclusive() bool   { return s.exclusive }
 func (s *fakeSuite) RunE(_ context.Context, _, _ string) SuiteResult {
 	return SuiteResult{}
 }
-func (s *fakeSuite) OptionsSchema() Options { return s.optionsSchema }
+func (s *fakeSuite) OptionsSchema() (Options, error) { return s.optionsSchema, nil }
 func (s *fakeSuite) Requirements() []Requirement {
 	return s.requirements
 }

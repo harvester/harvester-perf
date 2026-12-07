@@ -14,7 +14,6 @@ import (
 	"github.com/harvester/hvperf/pkg/resource"
 	"github.com/harvester/hvperf/pkg/suites"
 	corev1 "k8s.io/api/core/v1"
-	apiresource "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -31,8 +30,8 @@ func TestOptionsValidate(t *testing.T) {
 		BatchWaitTimeout: time.Minute,
 		VMI: resource.VMI{
 			ContainerDisk: "img",
-			RequestMemory: apiresource.MustParse("64Mi"),
-			RequestCPU:    apiresource.MustParse("100m"),
+			RequestMemory: "64Mi",
+			RequestCPU:    "100m",
 		},
 	}
 	if err := o.Validate(); err != nil {
@@ -105,8 +104,8 @@ func TestCreateVMIsInBatchesStopsOnFailure(t *testing.T) {
 		BatchWaitTimeout: 100 * time.Millisecond,
 		VMI: resource.VMI{
 			ContainerDisk: "img",
-			RequestMemory: apiresource.MustParse("64Mi"),
-			RequestCPU:    apiresource.MustParse("100m"),
+			RequestMemory: "64Mi",
+			RequestCPU:    "100m",
 		},
 	}
 	max, capacityStop, runErr := s.createVMIsInBatches(context.Background(), o, "ns", "run", "kube-system")
@@ -132,8 +131,8 @@ func TestCapacityIncludesSchedulingError(t *testing.T) {
 		BatchWaitTimeout: 100 * time.Millisecond,
 		VMI: resource.VMI{
 			ContainerDisk: "img",
-			RequestMemory: apiresource.MustParse("64Mi"),
-			RequestCPU:    apiresource.MustParse("100m"),
+			RequestMemory: "64Mi",
+			RequestCPU:    "100m",
 		},
 	}
 	result, capacity := s.createVMIsUntilFailure(context.Background(), o, "ns", "run", "kube-system")
@@ -189,8 +188,8 @@ func TestBatchCapacityOnlyAdvancesAfterFullHealthyBatch(t *testing.T) {
 				BatchWaitTimeout: time.Second,
 				VMI: resource.VMI{
 					ContainerDisk: "img",
-					RequestMemory: apiresource.MustParse("64Mi"),
-					RequestCPU:    apiresource.MustParse("100m"),
+					RequestMemory: "64Mi",
+					RequestCPU:    "100m",
 				},
 			}
 			result, capacity := s.createVMIsUntilFailure(context.Background(), o, "ns", "run", "kube-system")

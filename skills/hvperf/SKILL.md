@@ -51,8 +51,9 @@ yourself; use the path the user gives you.
 
 - Use one config file per `hvperf run`. Ask which file goes with which run.
 - Each top-level key must be a suite name from `hvperf list -o json`, or
-  `global`. `hvperf run` fails if a top-level key is not `global` or a suite in
-  that run, or if a key under a suite is not in that suite's schema.
+  `global`. `hvperf run` fails if a top-level key is not `global` or a registered
+  suite name. An unknown key under a section fails when that suite starts,
+  after earlier suites have run.
 - Check the file, then pass it to the run:
 
   ```bash
@@ -61,8 +62,10 @@ yourself; use the path the user gives you.
   ```
 
 - `config validate` checks the file against every suite's schema, not against
-  this run. If `hvperf run` fails with `unknown suites in override options`, stop
-  and tell the user; do not edit the file.
+  this run. It checks section names and the keys directly under each section.
+  It does not check nested keys or value types, so `hvperf run` can still fail
+  on a file that passed. If `hvperf run` fails with `unknown configuration keys`
+  or `has invalid keys`, stop and tell the user; do not edit the file.
 
 ### 2. Validate the cluster before every run
 
@@ -328,6 +331,7 @@ diff <(grep -E "$sys" "$out/restarts-before.txt") <(kubectl get pods -A --no-hea
      also read [references/storage.md](references/storage.md). For
      `etcd-benchmark`, also read [references/etcd.md](references/etcd.md). For
      `vm-density`, also read [references/vm-density.md](references/vm-density.md).
+     For `network-benchmark`, also read [references/network.md](references/network.md).
 4. Tell the user the path of the artifact folder.
 
 Do not edit the script's tables by hand. If they are wrong, fix

@@ -14,9 +14,7 @@ import (
 )
 
 func TestNewBenchmarkOptions(t *testing.T) {
-	t.Cleanup(viper.Reset)
-	viper.Set("toolsDir", "/tmp")
-
+	toolsDir := "/tmp"
 	want := &BenchmarkOptions{
 		GlobalOptions: &options.GlobalOptions{
 			EtcdNamespace:                      "kube-system",
@@ -52,7 +50,7 @@ func TestNewBenchmarkOptions(t *testing.T) {
 		GRPCClientCount:         1,
 		GRPCConnCount:           1,
 	}
-	got, err := NewBenchmarkOptions("etcd-benchmark")
+	got, err := NewBenchmarkOptions("etcd-benchmark", toolsDir, "")
 	if err != nil {
 		t.Fatalf("NewBenchmarkOptions() returned an error: %v", err)
 	}
@@ -64,10 +62,8 @@ func TestNewBenchmarkOptions(t *testing.T) {
 
 func TestNewBenchmarkOptionsOverride(t *testing.T) {
 	t.Cleanup(viper.Reset)
-
-	// set the non-configurable fields directly
-	viper.Set("toolsDir", "/tmp")
-	viper.Set("outputFormat", "json")
+	jsonFormat := "json"
+	toolsDir := "/tmp"
 
 	// read the configurable ones from a string
 	config := `etcd-benchmark:
@@ -102,7 +98,7 @@ global:
 		t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
 	}
 
-	got, err := NewBenchmarkOptions("etcd-benchmark")
+	got, err := NewBenchmarkOptions("etcd-benchmark", toolsDir, jsonFormat)
 	if err != nil {
 		t.Fatalf("NewBenchmarkOptions() error = %v, want nil", err)
 	}
@@ -148,14 +144,6 @@ global:
 	}
 }
 
-func TestNewBenchmarkOptionsFailedIfToolsDirMissing(t *testing.T) {
-	t.Run("missing toolsDir errors", func(t *testing.T) {
-		if _, err := NewBenchmarkOptions("etcd-benchmark"); err == nil {
-			t.Fatal("want error")
-		}
-	})
-}
-
 // TestNewBenchmarkOptionsConfigSections covers how the global and suite sections are
 // layered: unknown or non-configurable keys are rejected, the suite section
 // beats global, and unset keys keep their defaults.
@@ -182,20 +170,23 @@ func TestNewBenchmarkOptionsConfigSections(t *testing.T) {
 			jobActiveDeadline: 20 * time.Second,
 		},
 	}
+	toolsDir := "/tmp"
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Cleanup(viper.Reset)
-			viper.Set("toolsDir", "/tmp")
-			want, err := NewBenchmarkOptions("etcd-benchmark")
-			if err != nil {
-				t.Fatalf("NewBenchmarkOptions() with no config error = %v, want nil", err)
-			}
+		want, err := NewBenchmarkOptions("etcd-benchmark", toolsDir, "")
+		if err != nil {
+			t.Fatalf("NewBenchmarkOptions() error = %v, want nil", err)
+		}
 
+		t.Run(tc.name, func(t *testing.T) {
+			// read the config overrides from string
+			t.Cleanup(viper.Reset)
 			viper.SetConfigType("yaml")
 			if err := viper.ReadConfig(bytes.NewBufferString(tc.config)); err != nil {
 				t.Fatalf("viper.ReadConfig() error = %v, want nil", err)
 			}
-			got, err := NewBenchmarkOptions("etcd-benchmark")
+
+			// the constructor applies the overrides in viper
+			got, err := NewBenchmarkOptions("etcd-benchmark", toolsDir, "")
 			if tc.wantErrKey != "" {
 				if err == nil || !strings.Contains(strings.ToLower(err.Error()), tc.wantErrKey) {
 					t.Errorf("NewBenchmarkOptions() error = %v, want error naming %q", err, tc.wantErrKey)
@@ -213,5 +204,32 @@ func TestNewBenchmarkOptionsConfigSections(t *testing.T) {
 				t.Errorf("NewBenchmarkOptions() mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestOptionsSchema(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	viper.Set("toolsDir", "/tmp")
+
+	s := &BenchmarkSuite{}
+	got, err := s.OptionsSchema()
+	if err != nil {
+		t.Fatalf("OptionsSchema() error = %v, want nil", err)
+	}
+
+	want := suites.Options{
+		"etcdEndpoints":       "https://127.0.0.1:2379",
+		"etcdMetricsPath":     "/metrics",
+		"etcdMetricsPortName": "metrics",
+		"etcdMetricsScheme":   "http",
+		"checkPerfLoadSize":   "s",
+		"putLoadSize":         10000,
+		"putKeySize":          8,
+		"putValSize":          256,
+		"grpcClientCount":     1,
+		"grpcConnCount":       1,
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("OptionsSchema() mismatch (-want +got):\n%s", diff)
 	}
 }

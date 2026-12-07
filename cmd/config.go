@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -59,33 +60,95 @@ func init() {
 }
 
 func configTemplate() error {
-	var b strings.Builder
-	tmpl := map[string]any{}
-	for _, suite := range suites.All() {
-		schema := suite.OptionsSchema()
-		if len(schema) == 0 {
-			continue
-		}
-		tmpl[suite.Name()] = schema
-	}
-	tmpl["global"] = options.NewGlobalOptions()
-
-	y, err := yaml.Dump(tmpl, yaml.WithIndent(2))
+	schemas, err := allOptionsSchemas()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get all options schemas: %w", err)
 	}
-	if _, err := b.WriteString(string(y)); err != nil {
-		return err
+
+	// suites with empty configurable options are excluded in the template
+	for suiteName, schema := range schemas {
+		if len(schema) == 0 {
+			delete(schemas, suiteName)
+		}
 	}
-	if _, err := fmt.Fprintf(os.Stdout, "%s", b.String()); err != nil {
+
+	y, err := yaml.Dump(schemas, yaml.WithIndent(2))
+	if err != nil {
+		return fmt.Errorf("failed to marshal schema to YAML: %w", err)
+	}
+
+	if _, err := fmt.Fprintf(os.Stdout, "%s", string(y)); err != nil {
 		return err
 	}
 	return nil
 }
 
 func configValidate() error {
+	allSchemas, err := allOptionsSchemas()
+	if err != nil {
+		return fmt.Errorf("failed to get all options schemas: %w", err)
+	}
+
 	viper.SetConfigFile(configFilePath)
-	// TODO: validate the config file against the test suites schemas
+	viper.SetConfigType("yaml")
+	if err := viper.ReadInConfig(); err != nil {
+		return fmt.Errorf("failed to read configuration file %s: %w", configFilePath, err)
+	}
+
+	var userConfigs map[string]suites.Options
+	if err := viper.Unmarshal(&userConfigs); err != nil {
+		return fmt.Errorf("failed to unmarshal configuration file %s: %w", configFilePath, err)
+	}
+
+	var errs error
+	for suiteName, userConfig := range userConfigs {
+		optionsSchema, exists := allSchemas[suiteName]
+		if !exists {
+			errs = errors.Join(errs, fmt.Errorf("unknown suite %q in configuration file %s", suiteName, configFilePath))
+			continue
+		}
+
+		var validKey bool
+		for userKey := range userConfig {
+			validKey = false
+			for schemaKey := range optionsSchema {
+				if strings.EqualFold(userKey, schemaKey) {
+					validKey = true
+					break
+				}
+			}
+			if !validKey {
+				errs = errors.Join(errs, fmt.Errorf("unknown key %q for section %q in configuration file %s", userKey, suiteName, configFilePath))
+			}
+		}
+	}
+
+	if errs != nil {
+		return errs
+	}
 	fmt.Printf("✓ configuration file %s is valid\n", configFilePath)
 	return nil
+}
+
+func allOptionsSchemas() (map[string]suites.Options, error) {
+	var (
+		schemas = map[string]suites.Options{}
+		errs    error
+	)
+	for _, suite := range suites.All() {
+		schema, err := suite.OptionsSchema()
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("failed to get options schema for suite %q: %w", suite.Name(), err))
+			continue
+		}
+		schemas[suite.Name()] = schema
+	}
+
+	global, err := options.GlobalSuiteOptions()
+	if err != nil {
+		errs = errors.Join(errs, fmt.Errorf("failed to get global options schema: %w", err))
+	}
+	schemas["global"] = global
+
+	return schemas, errs
 }

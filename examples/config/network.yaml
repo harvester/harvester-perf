@@ -14,15 +14,12 @@ global:
   monitoringPodMonitorScrapeInterval: 10s
   monitoringWaitPodMonitorTimeout: 10m0s
   namespaceReadyTimeout: 5m0s
-  outputFormat: json
 network-benchmark:
-  iPerfClientMessageSizeBytes: 65507
-  iPerfClientParallelStreams: 4
-  iPerfIPFamily: "-4"
-  iPerfRemoteCopyTargetDir: /usr/local/bin/
-  iPerfServerPort: 22865
-  iPerfTestDurationSeconds: 10
-  netPerfIPFamily: "-4"
-  netPerfRemoteCopyTargetDir: /usr/local/bin/
-  netPerfTestLengthSeconds: 60
-  netPerfTestStartWaitSeconds: 2
+  iperfClientMessageSizeBytes: 5078
+  iperfClientParallelStreams: 4
+  iperfIPFamily: "-4"
+  iperfServerPort: 22865
+  iperfTestDurationSeconds: 20
+  netperfIPFamily: "-4"
+  netperfTestLengthSeconds: 20
+  netperfTestStartWaitSeconds: 2

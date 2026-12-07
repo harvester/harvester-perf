@@ -18,9 +18,11 @@ make release    # ./dist-<CLI_VERSION>/hvperf-<CLI_VERSION>.tar.gz
 ## Conventions
 
 - Suite names are registry keys; a duplicate `Name()` silently overwrites the other suite.
-- Suite options are a typed `<X>Options` struct embedding `*options.GlobalOptions` (`mapstructure:",squash"`).
+- Suite options are a typed `<X>Options` struct embedding `*options.GlobalOptions` (`mapstructure:",squash" yaml:"-"`).
   `New<X>Options(suiteName)` sets defaults, then `options.DecodeKey("global", ...)`, then `DecodeKey(suiteName, ...)`.
-  Unknown keys are errors. Tag fields users must not set (tool paths, output formats, container names) `mapstructure:"-"`.
+  Unknown keys are errors. User-settable fields get explicit camelCase `yaml:"..."` tags. Tag fields users must not set
+  (tool paths, output formats, container names) `yaml:"-"`, not `mapstructure:"-"`: the template is built with yaml,
+  which ignores mapstructure tags. The decoder reads `mapstructure,yaml` (first set wins), so `yaml:"-"` also rejects them.
 - Suites honour `ctx` cancellation and delete what they create in the cluster, labelled with `runID`.
 - A case that cannot run for an environmental reason is `CaseResultStateSkipped`,
 not an error. e.g., monitoring add-on is not enabled
@@ -35,6 +37,7 @@ not an error. e.g., monitoring add-on is not enabled
    Declare `Requirements()` from the predefined `pkgsuites.Requirement*` values; the policy must match what the code does.
 2. `<Name>Options` struct + `New<Name>Options(suiteName)` in the suite package (pattern: `storage/kbench.go`);
    call it inside `RunE`. Shared settings go in `GlobalOptions` (`internal/suites/options/default.go`).
+   `OptionsSchema()`: `yaml.Dump` the default options, `yaml.Load` into `suites.Options`; pin it in `TestOptionsSchema`.
 3. `<name>.go` `init()` — `pkgsuites.Register(...)`.
 4. `internal/suites/register.go` — blank-import the package.
 5. `DEVELOPMENT.md` (suite table, layout), `README.md`, `skills/hvperf/references/METRICS.md` — document it.
@@ -43,7 +46,7 @@ not an error. e.g., monitoring add-on is not enabled
 
 | Change | Also update |
 |---|---|
-| New or renamed suite option | The suite's `<X>Options` struct and its `New<X>Options()` default; global ones in `internal/suites/options/default.go` |
+| New or renamed suite option | The suite's `<X>Options` struct and its `New<X>Options()` default, and its `TestOptionsSchema` expectation; global ones in `internal/suites/options/default.go` |
 | New suite | `internal/suites/register.go`, `DEVELOPMENT.md` suite table + layout, `skills/hvperf/references/METRICS.md` |
 | New or changed PromQL query, or new metric | `skills/hvperf/references/METRICS.md` (the `hvperf` skill reads it to interpret results) |
 | What a suite needs, or how it reacts when a requirement is missing | The suite's `Requirements()` (`fail` vs `skip` policy) |
@@ -59,6 +62,9 @@ not an error. e.g., monitoring add-on is not enabled
 - `EnsureNamespace` labels pre-existing namespaces too (e.g. `-n default`); never delete namespaces by hvperf labels.
 - `validateConfig` (`cmd/run.go`) checks top-level keys only. Section keys and value types fail later, when the
   suite's `New<X>Options()` decodes during its `RunE` — after earlier suites have already run.
+- `hvperf config validate` (`cmd/config.go`) checks section names and first-level keys only (case-insensitive). It
+  skips nested keys (`vm-density.vmi.*`) and value types, and rejects global keys inside a suite section, which `run`
+  accepts via the squash. A file that passes `validate` can still fail at `run`. A full rework is planned.
 - `Requirement.MissingPolicy` is not enforced; it only describes the suite. A `skip` policy on code that returns
   `WithError` (or the reverse) misleads `hvperf list` users and the `hvperf` skill.
 - Exclusive suites cannot run with any other suite; set `IsExclusive()` for anything that stresses the cluster.

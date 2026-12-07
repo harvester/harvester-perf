@@ -13,6 +13,7 @@ import (
 	prom "github.com/harvester/hvperf/pkg/prometheus"
 	"github.com/harvester/hvperf/pkg/suites"
 	"github.com/spf13/viper"
+	"go.yaml.in/yaml/v4"
 
 	"k8s.io/klog/v2"
 
@@ -141,6 +142,11 @@ func (s *KBenchSuite) kbenchPodPVC(
 ) *suites.CaseResult {
 	log := klog.FromContext(ctx)
 	start := time.Now()
+	pvcStorageSize, err := resource.ParseQuantity(opts.PVCStorageSize)
+	if err != nil {
+		return suites.NewCaseResult(s.Name(), start, time.Now()).WithError(fmt.Errorf("failed to parse pvc storage size %s: %v", opts.PVCStorageSize, err))
+	}
+
 	pvc, err := k8s.CreatePVC(
 		ctx,
 		s.Clients,
@@ -148,12 +154,12 @@ func (s *KBenchSuite) kbenchPodPVC(
 		runID,
 		namespace,
 		opts.PVCStorageClassName,
-		opts.PVCStorageSize,
+		pvcStorageSize,
 	)
 	if err != nil {
 		return suites.NewCaseResult(s.Name(), start, time.Now()).WithError(fmt.Errorf("failed to create pvc: %v", err))
 	}
-	log.V(1).Info("test pvc created", "name", pvc.Name, "namespace", pvc.Namespace, "storageClass", opts.PVCStorageClassName, "size", opts.PVCStorageSize.String())
+	log.V(1).Info("test pvc created", "name", pvc.Name, "namespace", pvc.Namespace, "storageClass", opts.PVCStorageClassName, "size", opts.PVCStorageSize)
 
 	// job spec from https://github.com/longhorn/kbench/blob/main/deploy/fio.yaml
 	overrides := func(job *batchv1.Job) error {
@@ -344,14 +350,17 @@ func overrideKBenchSpec(runID string, job *batchv1.Job, opts *KBenchOptions) {
 		{Name: "LAT_IODEPTH", Value: strconv.Itoa(opts.LatencyIoDepth)},
 		{Name: "LAT_NUMJOBS", Value: strconv.Itoa(opts.LatencyNumJobs)},
 	}
+
+	// NewKBenchOptions validates the CPU and memory resource values, so we can
+	// safely assume they are valid here.
 	job.Spec.Template.Spec.Containers[0].Resources = corev1.ResourceRequirements{
 		Limits: corev1.ResourceList{
-			corev1.ResourceCPU:    opts.KBenchLimitCPU,
-			corev1.ResourceMemory: opts.KBenchLimitMem,
+			corev1.ResourceCPU:    resource.MustParse(opts.KBenchLimitCPU),
+			corev1.ResourceMemory: resource.MustParse(opts.KBenchLimitMem),
 		},
 		Requests: corev1.ResourceList{
-			corev1.ResourceCPU:    opts.KBenchRequestCPU,
-			corev1.ResourceMemory: opts.KBenchRequestMem,
+			corev1.ResourceCPU:    resource.MustParse(opts.KBenchRequestCPU),
+			corev1.ResourceMemory: resource.MustParse(opts.KBenchRequestMem),
 		},
 	}
 }
@@ -398,8 +407,23 @@ func overrideKBenchPVCMount(job *batchv1.Job, pvc *corev1.PersistentVolumeClaim)
 	return nil
 }
 
-func (s *KBenchSuite) OptionsSchema() suites.Options {
-	return nil
+func (s *KBenchSuite) OptionsSchema() (suites.Options, error) {
+	opts, err := defaultOptions()
+	if err != nil {
+		return nil, err
+	}
+
+	b, err := yaml.Dump(&opts)
+	if err != nil {
+		return nil, err
+	}
+
+	var schema suites.Options
+	if err := yaml.Load(b, &schema); err != nil {
+		return nil, err
+	}
+
+	return schema, nil
 }
 
 func (s *KBenchSuite) Requirements() []suites.Requirement {
@@ -419,31 +443,31 @@ func (s *KBenchSuite) SetProgressReporter(reporter *suites.ProgressReporter) {
 }
 
 type KBenchOptions struct {
-	*options.GlobalOptions `mapstructure:",squash"`
+	*options.GlobalOptions `mapstructure:",squash" yaml:"-"`
 
-	BandwidthBlockSize   string
-	BandwidthIoDepth     int
-	BandwidthNumJobs     int
-	CPUIdleProf          CPUIdleProfType
-	IOPSBlockSize        string
-	IOPSIoDepth          int
-	IOPSNumJobs          int
-	KBenchImageName      string
-	KBenchImageTag       string
-	KBenchLimitCPU       resource.Quantity
-	KBenchLimitMem       resource.Quantity
-	KBenchRequestCPU     resource.Quantity
-	KBenchRequestMem     resource.Quantity
-	KBenchOutputFormat   string `mapstructure:"-"`
-	LatencyBlockSize     string
-	LatencyIoDepth       int
-	LatencyNumJobs       int
-	Mode                 ModeType
-	PVCBoundTimeout      time.Duration
-	PVCStorageClassName  string
-	PVCStorageSize       resource.Quantity
-	SidecarContainerName string `mapstructure:"-"`
-	TestSize             string
+	BandwidthBlockSize   string          `yaml:"bandwidthBlockSize"`
+	BandwidthIoDepth     int             `yaml:"bandwidthIoDepth"`
+	BandwidthNumJobs     int             `yaml:"bandwidthNumJobs"`
+	CPUIdleProf          CPUIdleProfType `yaml:"cpuIdleProf"`
+	IOPSBlockSize        string          `yaml:"iopsBlockSize"`
+	IOPSIoDepth          int             `yaml:"iopsIoDepth"`
+	IOPSNumJobs          int             `yaml:"iopsNumJobs"`
+	KBenchImageName      string          `yaml:"kbenchImageName"`
+	KBenchImageTag       string          `yaml:"kbenchImageTag"`
+	KBenchLimitCPU       string          `yaml:"kbenchLimitCPU"`
+	KBenchLimitMem       string          `yaml:"kbenchLimitMem"`
+	KBenchRequestCPU     string          `yaml:"kbenchRequestCPU"`
+	KBenchRequestMem     string          `yaml:"kbenchRequestMem"`
+	KBenchOutputFormat   string          `yaml:"-"`
+	LatencyBlockSize     string          `yaml:"latencyBlockSize"`
+	LatencyIoDepth       int             `yaml:"latencyIoDepth"`
+	LatencyNumJobs       int             `yaml:"latencyNumJobs"`
+	Mode                 ModeType        `yaml:"mode"`
+	PVCBoundTimeout      time.Duration   `yaml:"pvcBoundTimeout"`
+	PVCStorageClassName  string          `yaml:"pvcStorageClassName"`
+	PVCStorageSize       string          `yaml:"pvcStorageSize"`
+	SidecarContainerName string          `yaml:"-"`
+	TestSize             string          `yaml:"testSize"`
 }
 
 const (
@@ -455,33 +479,55 @@ const (
 // default global options with the default kbench options, giving precedence to
 // any override options.
 func NewKBenchOptions(suiteName string) (*KBenchOptions, error) {
-	kbenchOutputFormat := kbenchOutputFormatDefault
+	opts, err := defaultOptions()
+	if err != nil {
+		return nil, err
+	}
 	if outputFormat := viper.GetString("outputFormat"); outputFormat == "json" {
-		kbenchOutputFormat = kbenchOutputFormatJSON
+		opts.KBenchOutputFormat = kbenchOutputFormatJSON
 	}
 
-	kbenchLimitCPU, err := resource.ParseQuantity("4")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse kbench limit CPU: %w", err)
+	// apply overrides, if any
+	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
+		return nil, err
 	}
-	kbenchLimitMem, err := resource.ParseQuantity("512Mi")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse kbench limit memory: %w", err)
-	}
-	kbenchRequestCPU, err := resource.ParseQuantity("4")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse kbench request CPU: %w", err)
-	}
-	kbenchRequestMem, err := resource.ParseQuantity("256Mi")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse kbench request memory: %w", err)
-	}
-	pvcStorageSize, err := resource.ParseQuantity("33Gi")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse pvc storage size: %w", err)
+	if err := options.DecodeKey(suiteName, &opts); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal options for suite %s: %w", suiteName, err)
 	}
 
-	opts := &KBenchOptions{
+	// validate cpu and memory resource values
+	if _, err := resource.ParseQuantity(opts.KBenchLimitCPU); err != nil {
+		return nil, fmt.Errorf("failed to parse kbench limit cpu %s: %v", opts.KBenchLimitCPU, err)
+	}
+	if _, err := resource.ParseQuantity(opts.KBenchLimitMem); err != nil {
+		return nil, fmt.Errorf("failed to parse kbench limit memory %s: %v", opts.KBenchLimitMem, err)
+	}
+	if _, err := resource.ParseQuantity(opts.KBenchRequestCPU); err != nil {
+		return nil, fmt.Errorf("failed to parse kbench request cpu %s: %v", opts.KBenchRequestCPU, err)
+	}
+	if _, err := resource.ParseQuantity(opts.KBenchRequestMem); err != nil {
+		return nil, fmt.Errorf("failed to parse kbench request memory %s: %v", opts.KBenchRequestMem, err)
+	}
+
+	// ensure test size is smaller than pvc storage size
+	testSize, err := resource.ParseQuantity(opts.TestSize)
+	if err != nil {
+		return nil, err
+	}
+	pvcStorageSize, err := resource.ParseQuantity(opts.PVCStorageSize)
+	if err != nil {
+		return nil, err
+	}
+
+	if testSize.Cmp(pvcStorageSize) >= 0 {
+		return nil, fmt.Errorf("test size %s must be smaller than PVC storage size %s", opts.TestSize, opts.PVCStorageSize)
+	}
+
+	return opts, nil
+}
+
+func defaultOptions() (*KBenchOptions, error) {
+	return &KBenchOptions{
 		GlobalOptions: options.NewGlobalOptions(),
 
 		CPUIdleProf:        CPUIdleProfDisabled,
@@ -499,34 +545,16 @@ func NewKBenchOptions(suiteName string) (*KBenchOptions, error) {
 
 		KBenchImageName:      "longhornio/kbench",
 		KBenchImageTag:       "main-head",
-		KBenchLimitCPU:       kbenchLimitCPU,
-		KBenchLimitMem:       kbenchLimitMem,
-		KBenchRequestCPU:     kbenchRequestCPU,
-		KBenchRequestMem:     kbenchRequestMem,
-		KBenchOutputFormat:   kbenchOutputFormat,
+		KBenchLimitCPU:       "4",
+		KBenchLimitMem:       "512Mi",
+		KBenchRequestCPU:     "4",
+		KBenchRequestMem:     "256Mi",
+		KBenchOutputFormat:   kbenchOutputFormatDefault,
 		SidecarContainerName: "sidecar",
 		PVCBoundTimeout:      300 * time.Second,
 		PVCStorageClassName:  "", // use cluster default storage class
-		PVCStorageSize:       pvcStorageSize,
-	}
-
-	// apply overrides, if any
-	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
-		return nil, err
-	}
-	if err := options.DecodeKey(suiteName, &opts); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal options for suite %s: %w", suiteName, err)
-	}
-
-	q, err := resource.ParseQuantity(opts.TestSize)
-	if err != nil {
-		return nil, err
-	}
-	if q.Cmp(opts.PVCStorageSize) >= 0 {
-		return nil, fmt.Errorf("test size %s must be smaller than PVC storage size %s", opts.TestSize, opts.PVCStorageSize.String())
-	}
-
-	return opts, nil
+		PVCStorageSize:       "33Gi",
+	}, nil
 }
 
 type CPUIdleProfType string
