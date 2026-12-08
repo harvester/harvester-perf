@@ -3,7 +3,7 @@
 # use this script to check if a skill is triggered by a set of queries defined in
 # a JSON file.
 
-QUERIES_FILE="${1:?Usage: $0 <queries.json>}"
+QUERIES_FILE="queries.json"
 SKILL_NAME="hvperf"
 RUNS=3
 
@@ -12,13 +12,12 @@ RUNS=3
 # Should return 0 (success) if the skill was invoked, 1 otherwise.
 check_triggered() {
   local query="$1"
-  claude -p "do you know how to benchmark a harvester cluster" \
+  claude -p "${query}" \
     --output-format stream-json \
     --verbose \
     --disallowedTools "Bash Edit Write" 2>/dev/null |
     jq --unbuffered -rc --arg s "${SKILL_NAME}" \
-      'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") \
-        | if (.name == "Skill" and (.input.skill // "" | contains($s))) then "HIT" else "MISS" end' |
+      'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | if (.name == "Skill" and (.input.skill // "" | contains($s))) then "HIT" else "MISS" end' |
     head -n1 | grep -q "HIT"
 }
 

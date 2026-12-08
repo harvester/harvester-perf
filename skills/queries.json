@@ -1,0 +1,50 @@
+[
+  {
+    "query": "do you know how to benchmark a harvester cluster?",
+    "should_trigger": "true"
+  },
+  {
+    "query": "check the system footprint",
+    "should_trigger": "true"
+  },
+  {
+    "query": "assess the performance of etcd",
+    "should_trigger": "true"
+  },
+  {
+    "query": "run capacity test on my harvester cluster",
+    "should_trigger": "true"
+  },
+  {
+    "query": "benchmark the storage performance and usable capacity",
+    "should_trigger": "true"
+  },
+  {
+    "query": "test storage throughput and scaling limits",
+    "should_trigger": "true"
+  },
+  {
+    "query": "benchmark the network performance and bandwith",
+    "should_trigger": "true"
+  },
+  {
+    "query": "measure the vm density of this cluster",
+    "should_trigger": "true"
+  },
+  {
+    "query": "check maximum number of vm that can be created",
+    "should_trigger": "true"
+  },
+  {
+    "query": "benchmark my harvester cluster; start with determining the system footprint, then assess its etcd, storage, network performance, follow by testing its vm density/capacity",
+    "should_trigger": "true"
+  },
+  {
+    "query": "list all the pods in this cluster",
+    "should_trigger": "false"
+  },
+  {
+    "query": "backup all the pods in this cluster",
+    "should_trigger": "false"
+  }
+]
