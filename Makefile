@@ -35,6 +35,7 @@ go/lint:
 		--output=type=cacheonly \
 		--target=hvperf-lint \
 		.
+
 dist/tools:
 	$(DOCKER) build --rm --pull \
 		--platform $(IMAGE_PLATFORMS) \
@@ -46,6 +47,16 @@ dist/tools:
 		--output=type=local,dest=$(DIST_DIR) \
 		--target=tools-dist \
 		.
+
+codegen:
+	rm -rf ./internal/suites/$(PACKAGE_NAME)
+	mkdir -p ./internal/suites/$(PACKAGE_NAME)
+	touch ./internal/suites/$(PACKAGE_NAME)/$(SUITE_NAME).go
+	go run ./cmd/codegen/main.go -suite $(SUITE_NAME) -package $(PACKAGE_NAME) -description "$(DESCRIPTION)" > ./internal/suites/$(PACKAGE_NAME)/$(SUITE_NAME).go
+	echo "package ${PACKAGE_NAME}" > ./internal/suites/$(PACKAGE_NAME)/doc.go
+	touch ./internal/suites/$(PACKAGE_NAME)/doc.go
+	go fmt -x ./internal/suites/$(PACKAGE_NAME)/...
+	goimports -e -l -w ./internal/suites/$(PACKAGE_NAME)
 
 dist/skills:
 	rm -rf $(DIST_DIR)/skills
