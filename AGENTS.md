@@ -19,7 +19,9 @@ make release    # ./dist-<CLI_VERSION>/hvperf-<CLI_VERSION>.tar.gz
 
 - Suite names are registry keys; a duplicate `Name()` silently overwrites the other suite.
 - Suite options are a typed `<X>Options` struct embedding `*options.GlobalOptions` (`mapstructure:",squash" yaml:"-"`).
-  `New<X>Options(suiteName)` sets defaults, then `options.DecodeKey("global", ...)`, then `DecodeKey(suiteName, ...)`.
+  `New<X>Options(suiteName, ...)` takes `suiteName` first; suites that use local tools also take `toolsDir` and
+  `outputFormat` (the codegen skeleton's form). It sets defaults, then `options.DecodeKey("global", ...)`, then
+  `DecodeKey(suiteName, ...)`.
   Unknown keys are errors. User-settable fields get explicit camelCase `yaml:"..."` tags. Tag fields users must not set
   (tool paths, output formats, container names) `yaml:"-"`, not `mapstructure:"-"`: the template is built with yaml,
   which ignores mapstructure tags. The decoder reads `mapstructure,yaml` (first set wins), so `yaml:"-"` also rejects them.
@@ -33,14 +35,16 @@ not an error. e.g., monitoring add-on is not enabled
 
 ## Adding a suite
 
-1. `internal/suites/<name>/` — implement `pkg/suites.Suite`, embed `SuiteMarshaler`, set `s.Marshal = s`.
-   Declare `Requirements()` from the predefined `pkgsuites.Requirement*` values; the policy must match what the code does.
-2. `<Name>Options` struct + `New<Name>Options(suiteName)` in the suite package (pattern: `storage/kbench.go`);
-   call it inside `RunE`. Shared settings go in `GlobalOptions` (`internal/suites/options/default.go`).
-   `OptionsSchema()`: `yaml.Dump` the default options, `yaml.Load` into `suites.Options`; pin it in `TestOptionsSchema`.
-3. `<name>.go` `init()` — `pkgsuites.Register(...)`.
-4. `internal/suites/register.go` — blank-import the package.
-5. `DEVELOPMENT.md` (suite table, layout), `README.md`, `skills/hvperf/references/METRICS.md` — document it.
+Run `make codegen SUITE_NAME=<name> [PACKAGE_NAME=<pkg>] DESCRIPTION="<text>"`. It writes
+`internal/suites/<pkg>/suite.go` and `doc.go`. A hyphenated name gives invalid Go identifiers; rename the types by hand.
+Then:
+
+1. Blank-import the package in `internal/suites/register.go`. Codegen does not; without it the suite never registers.
+2. Set `Requirements()` (the policy must match what the code does) and `IsExclusive()`.
+3. Pin the option keys and defaults in `TestOptionsSchema` (pattern: `storage/kbench_test.go`).
+4. Document it: `DEVELOPMENT.md` (suite table, layout), `skills/hvperf/references/METRICS.md`.
+
+Conventions: DEVELOPMENT.md "Adding a suite".
 
 ## Maintenance matrix
 

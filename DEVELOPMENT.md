@@ -11,7 +11,6 @@ Everything you need to know about developing and contributing to this project.
 - [Design Abstraction](#design-abstraction)
   - [Test suites](#test-suites)
   - [Configuration](#configuration)
-  - [The `config` command](#the-config-command)
   - [Result types](#result-types)
   - [Errors](#errors)
 
@@ -21,6 +20,7 @@ Everything you need to know about developing and contributing to this project.
 .
 ├── main.go                # entry point; blank-imports internal/suites to register built-ins
 ├── cmd/                   # cobra command tree (root, list, run, version) and k8s client setup
+│   └── codegen/           # `make codegen` suite skeleton generator (dev helper, not part of the CLI)
 ├── pkg/suites/            # public API: Suite interface, registry, options, results, marshalling
 ├── pkg/k8s/               # cluster helpers the suites share: namespaces, jobs, exec, logs, pod monitors
 ├── internal/suites/
@@ -70,125 +70,57 @@ To build natively instead, Go 1.26+ works directly: `go build -o hvperf .`
 
 ## Adding a suite
 
-1. Create a package under `internal/suites/<name>/`.
-2. Implement `pkg/suites.Suite`:
+### Generate
 
-   ```go
-   type MySuite struct {
-       pkgsuites.SuiteMarshaler
-       *pkgsuites.Clients
-   }
+```bash
+make codegen SUITE_NAME=<name> PACKAGE_NAME=<pkg> DESCRIPTION="<text>"
+```
 
-   func (s *MySuite) Name() string        { return "my-suite" }
-   func (s *MySuite) Description() string { return "what it measures" }
-   func (s *MySuite) IsExclusive() bool   { return false }
-   func (s *MySuite) RunE(ctx context.Context, runID, namespace string) pkgsuites.SuiteResult
-   func (s *MySuite) OptionsSchema() (pkgsuites.Options, error) // see step 3 and "The config command"
-   func (s *MySuite) Requirements() []pkgsuites.Requirement {
-       return []pkgsuites.Requirement{pkgsuites.RequirementPodExecAllowed}
-   }
-   func (s *MySuite) SetClients(c *pkgsuites.Clients)
-   ```
+`PACKAGE_NAME` is optional and defaults to `SUITE_NAME`. This runs
+`cmd/codegen` on the host, not in the container, then `go fmt` and
+`goimports` (install it first). It writes `internal/suites/<pkg>/suite.go` and
+`doc.go`, and fails if either exists; in an existing package, `suite.go` is
+still written before `doc.go` fails. Limits:
 
-   Embedding `SuiteMarshaler` and setting `s.Marshal = s` at construction gives
-   the suite its `list` table row and its JSON/YAML form for free.
+- A hyphenated name (`storage-new`) gives invalid Go identifiers; rename the
+  types by hand. Without `PACKAGE_NAME`, it also gives an invalid package
+  name. `Name()` returns the name lowercased.
 
-   `Requirements()` lists what the suite needs from the cluster; `hvperf list`
-   shows it in the REQUIREMENTS column and as `requirements` in JSON/YAML. Reuse
-   the predefined `pkgsuites.Requirement*` values in `pkg/suites/suite.go`, or add
-   one there. Each has a `MissingPolicy`: `fail` means the suite or case errors
-   when the requirement is missing, `skip` means the affected cases are skipped.
-   The policy only *describes* what the suite does; nothing enforces it. It is
-   meant to guide AI agent in its plan-validate-execute cycle, and to help users
-   understand why a suite may not run. Real code-level enforcement implementation
-   may be added in the future. Pick the value that matches your code.
+### After generating
 
-   `runID` is generated once per `hvperf run` invocation and shared by every
-   suite in it — use it to name and label anything the suite creates, and echo
-   it back in the `SuiteResult`. `namespace` is where those resources belong.
-   Record each check as a `CaseResult`; `Objects` is rendered as `(Kind)
-   namespace/name` in the text output, and a case that could not be run for an
-   environmental reason should set `State` to `CaseResultStateSkipped` instead
-   of erroring. Build a case with `NewCaseResult(name, start, end)` and chain
-   the `With*` builders (`WithCmdResults`, `WithMetricResults`, `WithError`,
-   `WithSkipped`, ...); each call replaces its field, and every builder except
-   `WithRuntimeObjects` re-finalizes `State` for you. `WithSkipped` wins: once a
-   case is skipped, no later error or result changes its state, because a skip
-   is the suite author's explicit decision. `WithError(nil)` does nothing, so
-   you can pass an unchecked `err` without failing the case.
+1. Blank-import the package from `internal/suites/register.go`. Codegen does
+   not do this. Without it the suite never registers, and nothing warns you.
+1. Set `Requirements()` and `IsExclusive()`.
+1. Document the suite: the suite table and layout in this file, and
+   `skills/hvperf/references/METRICS.md`.
 
-3. Give the suite a typed options struct and a constructor
-   (`storage/kbench.go` `KBenchOptions` is the reference). Settings shared
-   across suites — namespaces, job pod image and timeouts, the monitoring addon
-   coordinates — live in `options.GlobalOptions`
-   (`internal/suites/options/default.go`); embed it:
+### Conventions
 
-   ```go
-   type MyOptions struct {
-       *options.GlobalOptions `mapstructure:",squash" yaml:"-"`
+The code does not enforce these.
 
-       Concurrency int    `yaml:"concurrency"`
-       ToolPath    string `yaml:"-"` // set by code, never by users
-   }
-
-   func NewMyOptions(suiteName string) (*MyOptions, error) {
-       opts := &MyOptions{GlobalOptions: options.NewGlobalOptions(), Concurrency: 4}
-       if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
-           return nil, err
-       }
-       if err := options.DecodeKey(suiteName, &opts); err != nil {
-           return nil, err
-       }
-       return opts, nil
-   }
-   ```
-
-   Call `NewMyOptions(s.Name())` inside `RunE`. Give every user-settable field
-   an explicit camelCase `yaml:"..."` tag; its default is whatever the
-   constructor sets. Tag fields users must not set (tool local paths, remote
-   copy dirs, tool output formats, container names) `yaml:"-"`. Do not use
-   `mapstructure:"-"` for this: the YAML encoder ignores it, so the field would
-   leak into `hvperf config template`. Validate cross-field constraints after
-   decoding. Passing the struct through `pkgsuites.ToSuiteParams` into
-   `SuiteResult.Params` records the effective configuration in the results.
-   See [Configuration](#configuration).
-
-   `OptionsSchema()` dumps the default options with `go.yaml.in/yaml/v4` and
-   loads the result into a `pkgsuites.Options` map keyed by option name, without
-   the suite name (the caller adds it). A suite with no user options may return
-   `pkgsuites.Options{}`.
-
-   ```go
-   func (s *MySuite) OptionsSchema() (pkgsuites.Options, error) {
-       opts := &MyOptions{GlobalOptions: options.NewGlobalOptions(), Concurrency: 4}
-       b, err := yaml.Dump(opts)
-       if err != nil {
-           return nil, err
-       }
-       var schema pkgsuites.Options
-       if err := yaml.Load(b, &schema); err != nil {
-           return nil, err
-       }
-       return schema, nil
-   }
-   ```
-
-   Suites with options share a `defaultOptions()` helper between `OptionsSchema()`
-   and `New<X>Options()`, so the template and the run use the same defaults.
-   Pin the keys and defaults in a `TestOptionsSchema` test.
-
-4. Register it from the package's `init()`:
-
-   ```go
-   func init() { pkgsuites.Register(NewMySuite()) }
-   ```
-
-5. Blank-import the package from `internal/suites/register.go` so `main` pulls
-   it in.
-
-Names are the registry key — two suites with the same `Name()` silently
-overwrite each other. Suites should honour `ctx` cancellation and clean up
-anything they create in the cluster.
+- **Names.** `Name()` is the registry key. Two suites with the same `Name()`
+  silently overwrite each other.
+- **MissingPolicy.** Each `Requirement` has a `MissingPolicy`: `fail` means the
+  suite or case errors when the requirement is missing (`WithError`); `skip`
+  means the affected cases are skipped (`WithSkipped`). Nothing enforces the
+  policy; `hvperf list` and AI agents only read it. Pick the value that matches
+  your code.
+- **runID and namespace.** `runID` is generated once per `hvperf run` and shared
+  by every suite in it. Use it to name and label everything the suite creates,
+  and echo it in the `SuiteResult`. Create resources in `namespace`. Honour
+  `ctx` cancellation and delete what you create.
+- **Case results.** Build each case with `NewCaseResult(name, start, end)` and
+  the `With*` builders, not struct literals. Each call replaces its field;
+  every builder except `WithRuntimeObjects` re-finalizes `State`.
+  `WithSkipped` is terminal: no later error or result changes a skipped state.
+  `WithError(nil)` does nothing, so an unchecked `err` is safe to pass. A case
+  that cannot run for an environmental reason is skipped, not an error.
+  `Objects` renders as `(Kind) namespace/name` in text output.
+- **Option tags.** Give every user-settable field an explicit camelCase
+  `yaml:"..."` tag. Tag fields users must not set (tool paths, remote copy
+  dirs, output formats, container names) `yaml:"-"`, not `mapstructure:"-"`:
+  the YAML encoder ignores `mapstructure`, so the field would leak into
+  `hvperf config template`. Validate cross-field constraints after decoding.
 
 ### Kubernetes helpers
 
@@ -230,7 +162,7 @@ each suite's typed options struct.
   `Name()`; `validateConfig` rejects anything else before any suite runs.
 - The CLI sets `toolsDir` and `outputFormat` with `viper.Set`. They are not
   accepted in the file (they fail `validateConfig` as unknown keys).
-- When a suite runs, its `New<X>Options(suiteName)` starts from the defaults,
+- When a suite runs, its `New<X>Options(suiteName, ...)` starts from the defaults,
   decodes the `global` section, then the suite's own section.
 - `options.DecodeKey` sets `ErrorUnused`: an unknown key in a section is an
   error (`has invalid keys: ...`). The decoder reads the `mapstructure` tag,

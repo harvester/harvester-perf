@@ -24,11 +24,11 @@ func New{{ .Name | title }}Suite() *{{ .Name | title }}Suite {
 }
 
 func (s *{{ .Name | title }}Suite) Name() string {
-	return "{{ .Name | lower }}"
+	return {{ printf "%q" .Name | lower }}
 }
 
 func (s *{{ .Name | title }}Suite) Description() string {
-	return "{{ .Description }}"
+	return {{ printf "%q" .Description }}
 }
 
 func (s *{{ .Name | title }}Suite) IsExclusive() bool {
@@ -128,11 +128,10 @@ func New{{ .Name | title }}Options(suiteName, toolsDir, outputFormat string) (*{
 		return nil, err
 	}
 
-	if outputFormat == "json" {
-		// configure options that can passed to the test tools of this suite to output
-		// JSON formatted results. JSON output format is useful when agent parses the
-		// output of the test tools to generate metrics and reports comparision.
-	}
+	// configure options that can passed to the test tools of this suite to output
+	// JSON formatted results. JSON output format is useful when agent parses the
+	// output of the test tools to generate metrics and reports comparision.
+	if outputFormat == "json" {}
 
 	// apply overrides, if any
 	if err := options.DecodeKey("global", &opts.GlobalOptions); err != nil {
@@ -148,5 +147,9 @@ func New{{ .Name | title }}Options(suiteName, toolsDir, outputFormat string) (*{
 func defaultOptions(toolsDir string) (*{{ .Name | title }}Options, error) {
 	// create a new instance of the suite options with default values, and return it.
 	// default values can be hard-coded here.
-	return &{{ .Name | title }}Options{}, nil
+	return &{{ .Name | title }}Options{
+		GlobalOptions: options.NewGlobalOptions(),
+
+		// add more default options here
+	}, nil
 }`

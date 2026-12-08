@@ -48,13 +48,9 @@ dist/tools:
 		--target=tools-dist \
 		.
 
+PACKAGE_NAME ?= $(SUITE_NAME)
 codegen:
-	rm -rf ./internal/suites/$(PACKAGE_NAME)
-	mkdir -p ./internal/suites/$(PACKAGE_NAME)
-	touch ./internal/suites/$(PACKAGE_NAME)/$(SUITE_NAME).go
-	go run ./cmd/codegen/main.go -suite $(SUITE_NAME) -package $(PACKAGE_NAME) -description "$(DESCRIPTION)" > ./internal/suites/$(PACKAGE_NAME)/$(SUITE_NAME).go
-	echo "package ${PACKAGE_NAME}" > ./internal/suites/$(PACKAGE_NAME)/doc.go
-	touch ./internal/suites/$(PACKAGE_NAME)/doc.go
+	go run ./cmd/codegen/main.go -suite "$(SUITE_NAME)" -package "$(PACKAGE_NAME)" -description "$(DESCRIPTION)"
 	go fmt -x ./internal/suites/$(PACKAGE_NAME)/...
 	goimports -e -l -w ./internal/suites/$(PACKAGE_NAME)
 
@@ -76,6 +72,6 @@ release: dist/clean go/build dist/tools dist/skills
 		--transform 's,^\.,hvperf-$(CLI_VERSION),S' \
 		-czf $${REL_DIR}/hvperf-$(CLI_VERSION).tar.gz -C $(DIST_DIR) .
 
-.PHONY: go/build go/test go/lint dist/clean dist/tools dist/skills release
+.PHONY: go/build go/test go/lint dist/clean dist/tools dist/skills release codegen
 
 .NOTPARALLEL: release
