@@ -1,0 +1,4 @@
+[1/1] storage-kbench: running... (id=20261208161506)
+[K[storage-kbench] kbench pod pvc: running...[K[storage-kbench] kbench pod pvc: ✓ (15m21.09s)
+[K[storage-kbench] longhorn monitoring: running...[K[storage-kbench] longhorn monitoring: ✓ (15ms)
+[1/1] storage-kbench: finished (15m21.115008696s)

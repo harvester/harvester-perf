@@ -1,0 +1,462 @@
+[
+  {
+    "Name": "etcd-benchmark",
+    "Params": [
+      {
+        "Key": "EtcdNamespace",
+        "Value": "kube-system"
+      },
+      {
+        "Key": "EtcdReadyTimeout",
+        "Value": "5m0s"
+      },
+      {
+        "Key": "JobActiveDeadline",
+        "Value": "1h0m0s"
+      },
+      {
+        "Key": "JobPodImageName",
+        "Value": "registry.suse.com/bci/bci-base"
+      },
+      {
+        "Key": "JobPodImageTag",
+        "Value": "15.7"
+      },
+      {
+        "Key": "JobPodNode",
+        "Value": ""
+      },
+      {
+        "Key": "JobPodTTLAfterFinished",
+        "Value": "5m0s"
+      },
+      {
+        "Key": "JobPodReadyTimeout",
+        "Value": "1h0m0s"
+      },
+      {
+        "Key": "JobSuspend",
+        "Value": "false"
+      },
+      {
+        "Key": "LonghornNamespace",
+        "Value": "longhorn-system"
+      },
+      {
+        "Key": "MonitoringAddonName",
+        "Value": "rancher-monitoring"
+      },
+      {
+        "Key": "MonitoringNamespace",
+        "Value": "cattle-monitoring-system"
+      },
+      {
+        "Key": "MonitoringPodMonitorScrapeInterval",
+        "Value": "10s"
+      },
+      {
+        "Key": "MonitoringWaitPodMonitorTimeout",
+        "Value": "10m0s"
+      },
+      {
+        "Key": "NamespaceReadyTimeout",
+        "Value": "5m0s"
+      },
+      {
+        "Key": "PrimaryContainerName",
+        "Value": "hvperf"
+      },
+      {
+        "Key": "EtcdBenchmarkLocalPath",
+        "Value": "/home/isim/.hvperf/tools/benchmark"
+      },
+      {
+        "Key": "EtcdBenchmarkOutputFormat",
+        "Value": "--report-perfdash"
+      },
+      {
+        "Key": "EtcdctlLocalPath",
+        "Value": "/home/isim/.hvperf/tools/etcdctl"
+      },
+      {
+        "Key": "EtcdctlOutputFormat",
+        "Value": "json"
+      },
+      {
+        "Key": "EtcdEndpoints",
+        "Value": "https://127.0.0.1:2379"
+      },
+      {
+        "Key": "EtcdMetricsPath",
+        "Value": "/metrics"
+      },
+      {
+        "Key": "EtcdMetricsPortName",
+        "Value": "metrics"
+      },
+      {
+        "Key": "EtcdMetricsScheme",
+        "Value": "http"
+      },
+      {
+        "Key": "EtcdRemoteCopyTargetDir",
+        "Value": "/usr/local/bin/"
+      },
+      {
+        "Key": "EtcdRemoteTLSCertDir",
+        "Value": "/host/rancher/rke2/server/tls/etcd"
+      },
+      {
+        "Key": "CheckPerfLoadSize",
+        "Value": "s"
+      },
+      {
+        "Key": "PutLoadSize",
+        "Value": "10000"
+      },
+      {
+        "Key": "PutKeySize",
+        "Value": "8"
+      },
+      {
+        "Key": "PutValSize",
+        "Value": "256"
+      },
+      {
+        "Key": "GRPCConnCount",
+        "Value": "1"
+      },
+      {
+        "Key": "GRPCClientCount",
+        "Value": "1"
+      }
+    ],
+    "RunID": "20261208163123",
+    "Results": [
+      {
+        "CmdResults": [
+          {
+            "Cmd": "etcdctl endpoint status -w json --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": [
+              {
+                "Endpoint": "https://127.0.0.1:2379",
+                "Status": {
+                  "header": {
+                    "cluster_id": 16223287321001910940,
+                    "member_id": 13598352875543203724,
+                    "revision": 7814284,
+                    "raft_term": 20
+                  },
+                  "version": "3.6.14",
+                  "dbSize": 50679808,
+                  "leader": 13598352875543203724,
+                  "raftIndex": 8010337,
+                  "raftTerm": 20,
+                  "raftAppliedIndex": 8010337,
+                  "dbSizeInUse": 33890304,
+                  "storageVersion": "3.6.0",
+                  "dbSizeQuota": 2147483648,
+                  "downgradeInfo": {}
+                }
+              }
+            ],
+            "Stderr": ""
+          },
+          {
+            "Cmd": "etcdctl endpoint health -w json --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": [
+              {
+                "endpoint": "https://127.0.0.1:2379",
+                "health": true,
+                "took": "6.96033ms"
+              }
+            ],
+            "Stderr": ""
+          },
+          {
+            "Cmd": "etcdctl member list -w json --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "header": {
+                "cluster_id": 16223287321001910940,
+                "member_id": 13598352875543203724,
+                "raft_term": 20
+              },
+              "members": [
+                {
+                  "ID": 13598352875543203724,
+                  "name": "isim-dev2-5adc4934",
+                  "peerURLs": [
+                    "https://192.168.122.30:2380"
+                  ],
+                  "clientURLs": [
+                    "https://192.168.122.30:2379"
+                  ]
+                }
+              ]
+            },
+            "Stderr": ""
+          }
+        ],
+        "CaseName": "etcd healthcheck",
+        "DateTimeStart": "2026-12-08T16:31:44.309344549-07:00",
+        "DateTimeEnd": "2026-12-08T16:31:44.452533036-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "CmdResults": [
+          {
+            "Cmd": "/bin/bash -c rm -f /artifacts/*.json \u0026\u0026 benchmark --conns 1 --clients 1 put --key-size 8 --sequential-keys --total 10000 --val-size 256 --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key --report-perfdash",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "version": "v1",
+              "dataItems": [
+                {
+                  "data": {
+                    "Perc50": 0.8053,
+                    "Perc90": 1.4017,
+                    "Perc99": 2.5555
+                  },
+                  "labels": {
+                    "Operation": "PUT"
+                  },
+                  "unit": "ms"
+                }
+              ]
+            },
+            "Stderr": ""
+          },
+          {
+            "Cmd": "/bin/bash -c rm -f /artifacts/*.json \u0026\u0026 benchmark --conns 1 --clients 1 range hvperf-probe --consistency l --total 10000 --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key --report-perfdash",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "version": "v1",
+              "dataItems": [
+                {
+                  "data": {
+                    "Perc50": 0.1634,
+                    "Perc90": 0.2504,
+                    "Perc99": 0.7439
+                  },
+                  "labels": {
+                    "Operation": "RANGE"
+                  },
+                  "unit": "ms"
+                }
+              ]
+            },
+            "Stderr": ""
+          },
+          {
+            "Cmd": "/bin/bash -c rm -f /artifacts/*.json \u0026\u0026 benchmark --conns 1 --clients 1 range hvperf-probe --consistency s --total 10000 --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key --report-perfdash",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "version": "v1",
+              "dataItems": [
+                {
+                  "data": {
+                    "Perc50": 0.1297,
+                    "Perc90": 0.1947,
+                    "Perc99": 0.5078
+                  },
+                  "labels": {
+                    "Operation": "RANGE"
+                  },
+                  "unit": "ms"
+                }
+              ]
+            },
+            "Stderr": ""
+          }
+        ],
+        "CaseName": "etcd benchmark (serial)",
+        "DateTimeStart": "2026-12-08T16:31:44.452584595-07:00",
+        "DateTimeEnd": "2026-12-08T16:31:57.486509197-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "CmdResults": [
+          {
+            "Cmd": "/bin/bash -c rm -f /artifacts/*.json \u0026\u0026 benchmark --conns 100 --clients 500 put --key-size 8 --sequential-keys --total 50000 --val-size 256 --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key --report-perfdash",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "version": "v1",
+              "dataItems": [
+                {
+                  "data": {
+                    "Perc50": 10.4532,
+                    "Perc90": 20.0274,
+                    "Perc99": 36.8802
+                  },
+                  "labels": {
+                    "Operation": "PUT"
+                  },
+                  "unit": "ms"
+                }
+              ]
+            },
+            "Stderr": ""
+          },
+          {
+            "Cmd": "/bin/bash -c rm -f /artifacts/*.json \u0026\u0026 benchmark --conns 100 --clients 500 range hvperf-probe --consistency l --total 50000 --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key --report-perfdash",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "version": "v1",
+              "dataItems": [
+                {
+                  "data": {
+                    "Perc50": 3.9262,
+                    "Perc90": 12.238,
+                    "Perc99": 30.2034
+                  },
+                  "labels": {
+                    "Operation": "RANGE"
+                  },
+                  "unit": "ms"
+                }
+              ]
+            },
+            "Stderr": ""
+          },
+          {
+            "Cmd": "/bin/bash -c rm -f /artifacts/*.json \u0026\u0026 benchmark --conns 100 --clients 500 range hvperf-probe --consistency s --total 50000 --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key --report-perfdash",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": {
+              "version": "v1",
+              "dataItems": [
+                {
+                  "data": {
+                    "Perc50": 3.0558,
+                    "Perc90": 11.2502,
+                    "Perc99": 35.6472
+                  },
+                  "labels": {
+                    "Operation": "RANGE"
+                  },
+                  "unit": "ms"
+                }
+              ]
+            },
+            "Stderr": ""
+          }
+        ],
+        "CaseName": "etcd benchmark (concurrent)",
+        "DateTimeStart": "2026-12-08T16:31:57.486569011-07:00",
+        "DateTimeEnd": "2026-12-08T16:32:00.691173233-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "CmdResults": [
+          {
+            "Cmd": "etcdctl check perf --endpoints https://127.0.0.1:2379 --cacert /host/rancher/rke2/server/tls/etcd/server-ca.crt --cert /host/rancher/rke2/server/tls/etcd/server-client.crt --key /host/rancher/rke2/server/tls/etcd/server-client.key -w json --load s",
+            "Err": "",
+            "Node": "isim-dev2",
+            "Stdout": "PASS: Throughput is 150 writes/s\nPASS: Slowest request took 0.042713s\nPASS: Stddev is 0.001262s\nPASS\n",
+            "Stderr": ""
+          }
+        ],
+        "CaseName": "etcd check perf",
+        "DateTimeStart": "2026-12-08T16:32:00.691235882-07:00",
+        "DateTimeEnd": "2026-12-08T16:33:00.785752161-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "MetricResults": [
+          {
+            "Err": "",
+            "Query": "histogram_quantile(0.99,sum by (le, pod) (rate(etcd_disk_wal_fsync_duration_seconds_bucket{namespace='kube-system'}[1m27s])))",
+            "Samples": [
+              {
+                "metric": {
+                  "pod": "etcd-isim-dev2"
+                },
+                "value": [
+                  1796772780.786,
+                  "0.0032295054945054944"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "histogram_quantile(0.99,sum by (le, pod) (rate(etcd_disk_backend_commit_duration_seconds_bucket{namespace='kube-system'}[1m27s])))",
+            "Samples": [
+              {
+                "metric": {
+                  "pod": "etcd-isim-dev2"
+                },
+                "value": [
+                  1796772780.803,
+                  "0.007915555555555558"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "sum by (pod) (rate(etcd_disk_wal_write_bytes_total{namespace='kube-system'}[1m27s]))",
+            "Samples": [
+              {
+                "metric": {
+                  "pod": "etcd-isim-dev2"
+                },
+                "value": [
+                  1796772780.807,
+                  "461498.7428571428"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "histogram_quantile(0.99,sum by (le, pod, To) (rate(etcd_network_peer_round_trip_time_seconds_bucket{namespace='kube-system', ConnectionType='ROUND_TRIPPER_RAFT_MESSAGE'}[1m27s])))",
+            "Samples": [],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "sum by (pod, To) (rate(etcd_network_peer_sent_failures_total{namespace=\"kube-system\"}[1m27s]))",
+            "Samples": [],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "sum by (pod, From) (rate(etcd_network_peer_received_failures_total{namespace=\"kube-system\"}[1m27s]))",
+            "Samples": [],
+            "Warnings": null
+          }
+        ],
+        "CaseName": "etcd monitoring (promql)",
+        "DateTimeStart": "2026-12-08T16:33:00.785784783-07:00",
+        "DateTimeEnd": "2026-12-08T16:33:00.822235443-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      }
+    ],
+    "Verbose": false,
+    "Err": ""
+  }
+]

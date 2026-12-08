@@ -1,0 +1,480 @@
+[
+  {
+    "Name": "vm-density",
+    "Params": [
+      {
+        "Key": "EtcdNamespace",
+        "Value": "kube-system"
+      },
+      {
+        "Key": "EtcdReadyTimeout",
+        "Value": "5m0s"
+      },
+      {
+        "Key": "JobActiveDeadline",
+        "Value": "1h0m0s"
+      },
+      {
+        "Key": "JobPodImageName",
+        "Value": "registry.suse.com/bci/bci-base"
+      },
+      {
+        "Key": "JobPodImageTag",
+        "Value": "15.7"
+      },
+      {
+        "Key": "JobPodNode",
+        "Value": ""
+      },
+      {
+        "Key": "JobPodTTLAfterFinished",
+        "Value": "5m0s"
+      },
+      {
+        "Key": "JobPodReadyTimeout",
+        "Value": "1h0m0s"
+      },
+      {
+        "Key": "JobSuspend",
+        "Value": "false"
+      },
+      {
+        "Key": "LonghornNamespace",
+        "Value": "longhorn-system"
+      },
+      {
+        "Key": "MonitoringAddonName",
+        "Value": "rancher-monitoring"
+      },
+      {
+        "Key": "MonitoringNamespace",
+        "Value": "cattle-monitoring-system"
+      },
+      {
+        "Key": "MonitoringPodMonitorScrapeInterval",
+        "Value": "10s"
+      },
+      {
+        "Key": "MonitoringWaitPodMonitorTimeout",
+        "Value": "10m0s"
+      },
+      {
+        "Key": "NamespaceReadyTimeout",
+        "Value": "5m0s"
+      },
+      {
+        "Key": "PrimaryContainerName",
+        "Value": "hvperf"
+      },
+      {
+        "Key": "BatchSize",
+        "Value": "10"
+      },
+      {
+        "Key": "BatchWaitTimeout",
+        "Value": "5m0s"
+      },
+      {
+        "Key": "MaxVMs",
+        "Value": "100"
+      },
+      {
+        "Key": "VMI",
+        "Value": "{Namespace: Name: RunID: ContainerDisk:quay.io/kubevirt/cirros-container-disk-demo:latest LimitCPU: LimitMemory: RequestCPU:100m RequestMemory:90Mi}"
+      }
+    ],
+    "RunID": "20261208163625",
+    "Results": [
+      {
+        "CapacityResults": [
+          {
+            "Resource": "virtualmachineinstances.kubevirt.io",
+            "Max": 20,
+            "Err": "VMI startup timed out: 6/10 VMIs not Running: timed out waiting for the condition\ncontext deadline exceeded\nlauncher pod virt-launcher-20261208163625-density-vmi-23-kksd9: Unschedulable: 0/1 nodes are available: 1 Insufficient memory. no new claims to deallocate, preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.\nlauncher pod virt-launcher-20261208163625-density-vmi-26-r4t9g: Unschedulable: 0/1 nodes are available: 1 Insufficient memory. no new claims to deallocate, preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.\nlauncher pod virt-launcher-20261208163625-density-vmi-27-pz7gx: Unschedulable: 0/1 nodes are available: 1 Insufficient memory. no new claims to deallocate, preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.\nlauncher pod virt-launcher-20261208163625-density-vmi-29-wnvjz: Unschedulable: 0/1 nodes are available: 1 Insufficient memory. no new claims to deallocate, preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.\nlauncher pod virt-launcher-20261208163625-density-vmi-25-5pvvd: Unschedulable: 0/1 nodes are available: 1 Insufficient memory. no new claims to deallocate, preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.\nlauncher pod virt-launcher-20261208163625-density-vmi-28-dztwx: Unschedulable: 0/1 nodes are available: 1 Insufficient memory. no new claims to deallocate, preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.",
+            "CleanupErr": ""
+          }
+        ],
+        "CaseName": "vmi-create",
+        "DateTimeStart": "2026-12-08T16:37:02.158382518-07:00",
+        "DateTimeEnd": "2026-12-08T16:42:33.787110025-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      },
+      {
+        "MetricResults": [
+          {
+            "Err": "",
+            "Query": "sum by (namespace) (rate(container_cpu_usage_seconds_total{container!=\"\", pod!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"}[331s]))",
+            "Samples": [
+              {
+                "metric": {
+                  "namespace": "cattle-monitoring-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.3061747450261695"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "harvester-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.11658009536703579"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "kube-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.4732977020908958"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "longhorn-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.058620164399729995"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-local-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.00116867807376706"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.004995616730680542"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.03253138151094991"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-capi-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.002938171991688918"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-turtles-system"
+                },
+                "value": [
+                  1796773353.787,
+                  "0.002269352376190633"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "avg_over_time((sum by (namespace) (container_memory_working_set_bytes{container!=\"\", pod!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {
+                  "namespace": "cattle-monitoring-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "1968898048"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "harvester-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "3032145175.2727275"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "kube-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "3824153693.090909"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "longhorn-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "881121466.1818181"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-local-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "218368186.1818182"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-fleet-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "359795618.90909094"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "1264472436.3636363"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-capi-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "70647063.27272727"
+                ]
+              },
+              {
+                "metric": {
+                  "namespace": "cattle-turtles-system"
+                },
+                "value": [
+                  1796773353.799,
+                  "93416727.27272727"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "sum by (node) (rate(container_cpu_usage_seconds_total{container!=\"\", pod!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"}[331s]))",
+            "Samples": [
+              {
+                "metric": {
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796773353.804,
+                  "0.9985650328385024"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "avg_over_time((sum by (node) (container_memory_working_set_bytes{container!=\"\", pod!=\"\", namespace=~\"cattle-capi-system|cattle-fleet-local-system|cattle-fleet-system|cattle-monitoring-system|cattle-system|cattle-turtles-system|fleet-local|harvester-system|kube-system|longhorn-system\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {
+                  "node": "isim-dev2"
+                },
+                "value": [
+                  1796773353.811,
+                  "11713018414.545454"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "avg_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"harvester-system\",pod=~\"virt-api-.*\",container!=\"\"}[2m])))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.819,
+                  "0.009363468080558879"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "avg_over_time((sum(container_memory_working_set_bytes{namespace=\"harvester-system\",pod=~\"virt-api-.*\",container!=\"\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.825,
+                  "273451194.1818182"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "max_over_time((sum(container_memory_working_set_bytes{namespace=\"harvester-system\",pod=~\"virt-api-.*\",container!=\"\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.829,
+                  "294359040"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "min_over_time((sum(container_memory_working_set_bytes{namespace=\"harvester-system\",pod=~\"virt-api-.*\",container!=\"\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.832,
+                  "247353344"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "avg_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"harvester-system\",pod=~\"virt-controller-.*\",container!=\"\"}[2m])))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.835,
+                  "0.016238234143345166"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "avg_over_time((sum(container_memory_working_set_bytes{namespace=\"harvester-system\",pod=~\"virt-controller-.*\",container!=\"\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.839,
+                  "280851176.72727275"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "max_over_time((sum(container_memory_working_set_bytes{namespace=\"harvester-system\",pod=~\"virt-controller-.*\",container!=\"\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.842,
+                  "287371264"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "min_over_time((sum(container_memory_working_set_bytes{namespace=\"harvester-system\",pod=~\"virt-controller-.*\",container!=\"\"}))[331s:30s])",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.844,
+                  "275206144"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "histogram_quantile(0.50, sum by (le) (rate(kubevirt_vmi_phase_transition_time_from_creation_seconds_bucket{phase=\"Running\"}[331s])))",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.847,
+                  "NaN"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "histogram_quantile(0.95, sum by (le) (rate(kubevirt_vmi_phase_transition_time_from_creation_seconds_bucket{phase=\"Running\"}[331s])))",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.851,
+                  "NaN"
+                ]
+              }
+            ],
+            "Warnings": null
+          },
+          {
+            "Err": "",
+            "Query": "histogram_quantile(0.99, sum by (le) (rate(kubevirt_vmi_phase_transition_time_from_creation_seconds_bucket{phase=\"Running\"}[331s])))",
+            "Samples": [
+              {
+                "metric": {},
+                "value": [
+                  1796773353.854,
+                  "NaN"
+                ]
+              }
+            ],
+            "Warnings": null
+          }
+        ],
+        "CaseName": "density metrics",
+        "DateTimeStart": "2026-12-08T16:42:33.787111738-07:00",
+        "DateTimeEnd": "2026-12-08T16:42:33.857250841-07:00",
+        "Err": "",
+        "State": "PASS",
+        "Verbose": false
+      }
+    ],
+    "Verbose": false,
+    "Err": ""
+  }
+]
