@@ -12,6 +12,7 @@ against [SUSE Harvester](https://harvesterhci.io) clusters.
 
 - [Requirements](#requirements)
 - [Concept](#concept)
+- [Supported suites](#supported-suites)
 - [Quick start](#quick-start)
   - [Let an AI agent run it](#let-an-ai-agent-run-it)
 - [Commands](#commands)
@@ -58,6 +59,21 @@ Suites that create resources put them in the `harvester-perf-system` namespace,
 creating the namespace if it does not exist. Pass `--namespace` to use a
 different one.
 
+## Supported suites
+
+| Suite | Description | External tools |
+| --- | --- | --- |
+| `node-capacity` | Per-node OS and disk info. | `lsblk` (`registry.suse.com/bci/bci-base` container image) |
+| `system-footprint` | Per-namespace CPU/memory usage and requests, host memory, node allocatable (Prometheus). | `rancher-monitoring` addon |
+| `etcd-benchmark` | Benchmarks the cluster's etcd from a job pod. | `etcdctl`, `benchmark` (tools directory) |
+| `network-benchmark` | netperf and iperf3 throughput and latency between pods. | `netperf`, `netserver`, `iperf3` (tools directory) |
+| `storage-kbench` | Bandwidth, IOPS and latency of a fresh Longhorn PVC. | `longhornio/kbench` container image |
+| `vm-density` | Creates VMIs until the compute-density limit; records boot latency. | none |
+
+Tools in the tools directory come from `hvperf tool install`; see
+[Setting up the tools](#setting-up-the-tools). Run `hvperf list` for each
+suite's requirements and whether it is exclusive.
+
 ## Quick start
 
 ```bash
@@ -97,6 +113,9 @@ The `hvperf` skill teaches an AI agent to run benchmarks in a fixed
    after each run.
 4. **Report:** render the results into a markdown report, with failures first
    and a plain-language reading of each result.
+
+`hvperf` alone prints raw results (`text`, `json` or `yaml`). It does not write
+a markdown report or interpret the numbers. Use the agent for that.
 
 The skill is the `skills/hvperf/` directory in this repository, or
 `hvperf-<version>/skills/hvperf/` after extracting the release archive. Copy it
