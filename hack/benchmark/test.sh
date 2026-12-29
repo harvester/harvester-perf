@@ -95,6 +95,112 @@ test_publish_refuses_overwrite() {
 	[[ ! -e "$T/results/runs/v1.9.1/a" ]] || fail "suite a written despite conflict"
 }
 
+# --- cluster.yaml, preflight.sh, wait.sh -----------------------------------
+
+# curl stub: exit 0 if the URL (last arg) is listed in $T/urls, printing
+# $T/index.html for a URL ending in /; else exit 22. Logs URLs to $T/curl.log.
+curl_stub() {
+	stub curl '
+url="${!#}"
+echo "$url" >>"$T/curl.log"
+grep -qxF "$url" "$T/urls" 2>/dev/null || exit 22
+[[ "$url" == */ ]] && cat "$T/index.html"
+exit 0'
+}
+
+# pop <file>: print the first line and drop it, keeping the last line forever.
+# kubectl stub: rollout -> exit code from $T/rollout.seq; jsonpath -> line from
+# $T/status.seq; -o json -> $T/clusters.json.
+kubectl_stub() {
+	stub kubectl '
+pop() { head -n1 "$1"; [[ $(wc -l <"$1") -gt 1 ]] && sed -i 1d "$1"; true; }
+case "$*" in
+*rollout*) exit "$(pop "$T/rollout.seq")" ;;
+*jsonpath*) pop "$T/status.seq" ;;
+*"-o json"*) cat "$T/clusters.json" ;;
+esac'
+}
+
+preflight_env() {
+	curl_stub
+	kubectl_stub
+	export IMAGE_URL=http://h/iso VERSION=v1.9.1 SEEDER_NAMESPACE=tink-system INVENTORY=hp-43 SEEDER_KUBECONFIG="$T/seeder"
+	echo '{"items":[]}' >"$T/clusters.json"
+}
+
+test_cluster_template_renders() {
+	local y
+	y="$(RUN_ID=42 SEEDER_NAMESPACE=tink-system VERSION=v1.9.1 IMAGE_URL=http://h/iso VLAN_ID=2021 \
+		INVENTORY=hp-43 ADDRESS_POOL=vlan2021-static-pool envsubst <"$DIR/cluster.yaml")" || fail "envsubst" || return
+	yq -e '.metadata.name == "hvperf-42" and .metadata.namespace == "tink-system"
+		and .metadata.labels["hvperf.harvesterhci.io/run-id"] == "42"
+		and .spec.version == "v1.9.1" and .spec.imageURL == "http://h/iso"
+		and .spec.nodes[0].inventoryReference.name == "hp-43"
+		and .spec.nodes[0].addressPoolReference.name == "vlan2021-static-pool"
+		and .spec.vipConfig.addressPoolReference.name == "vlan2021-static-pool"
+		and .spec.clusterConfig.vlanID == 2021 and .spec.clusterConfig.wipeDisks == true
+		and (.spec.clusterConfig.nameservers | join(",")) == "1.1.1.1,8.8.8.8"' <<<"$y" >/dev/null || fail "rendered: $y"
+}
+
+test_preflight_strips_trailing_slash() {
+	preflight_env
+	echo http://h/iso/v1.9.1/harvester-v1.9.1-amd64.iso >"$T/urls"
+	local got
+	got="$(IMAGE_URL=http://h/iso/ "$DIR/preflight.sh")" || fail "exit $?" || return
+	[[ "$got" == "IMAGE_URL=http://h/iso" ]] || fail "stdout: $got" || return
+	! grep -q '//v' "$T/curl.log" || fail "curl.log: $(cat "$T/curl.log")"
+}
+
+test_preflight_missing_iso_lists_dirs() {
+	preflight_env
+	echo http://h/iso/ >"$T/urls"
+	echo '<a href="v1.9.1/">v1.9.1/</a> <a href="master/">master/</a> <a href="iso.sh">iso.sh</a>' >"$T/index.html"
+	local err
+	if err="$(VERSION=v9 "$DIR/preflight.sh" 2>&1 >/dev/null)"; then fail "want non-zero exit"; return; fi
+	[[ "$err" == *"http://h/iso/v9/harvester-v9-amd64.iso"* && "$err" == *v1.9.1* && "$err" == *master* ]] || fail "stderr: $err"
+}
+
+test_preflight_inventory_in_use() {
+	preflight_env
+	echo http://h/iso/v1.9.1/harvester-v1.9.1-amd64.iso >"$T/urls"
+	echo '{"items":[{"metadata":{"name":"hvperf-7"},"spec":{"nodes":[{"inventoryReference":{"name":"hp-43"}}]}}]}' >"$T/clusters.json"
+	local err
+	if err="$("$DIR/preflight.sh" 2>&1 >/dev/null)"; then fail "want non-zero exit"; return; fi
+	[[ "$err" == *hvperf-7* ]] || fail "stderr: $err" || return
+	echo '{"items":[{"metadata":{"name":"other"},"spec":{"nodes":[{"inventoryReference":{"name":"hp-74"}}]}}]}' >"$T/clusters.json"
+	"$DIR/preflight.sh" >/dev/null || fail "hp-74 only: exit $?"
+}
+
+wait_env() {
+	kubectl_stub
+	export SEEDER_NAMESPACE=tink-system SEEDER_KUBECONFIG="$T/seeder" TARGET_KUBECONFIG="$T/target"
+}
+
+test_wait_success() {
+	wait_env
+	printf 'tinkConfigReady\nclusterRunning\n' >"$T/status.seq"
+	printf '1\n0\n' >"$T/rollout.seq"
+	POLL_SECONDS=0 "$DIR/wait.sh" hvperf-42 >/dev/null 2>&1 || fail "exit $?"
+}
+
+test_wait_install_timeout() {
+	wait_env
+	echo tinkConfigReady >"$T/status.seq"
+	local rc=0
+	INSTALL_TIMEOUT=1 POLL_SECONDS=0.2 timeout 5 "$DIR/wait.sh" hvperf-42 >/dev/null 2>&1 || rc=$?
+	[[ $rc -ne 0 && $rc -ne 124 ]] || fail "exit $rc"
+}
+
+test_wait_stale_kubeconfig() {
+	wait_env
+	echo clusterRunning >"$T/status.seq"
+	echo 1 >"$T/rollout.seq"
+	local err rc=0
+	err="$(HARVESTER_TIMEOUT=1 POLL_SECONDS=0.2 timeout 5 "$DIR/wait.sh" hvperf-42 2>&1 >/dev/null)" || rc=$?
+	[[ $rc -ne 0 && $rc -ne 124 ]] || fail "exit $rc" || return
+	[[ "$err" == *TARGET_KUBECONFIG* ]] || fail "stderr: $err"
+}
+
 # --- runner ----------------------------------------------------------------
 
 main() {
